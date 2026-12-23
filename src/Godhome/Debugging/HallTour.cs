@@ -183,8 +183,30 @@ internal static class HallTour
             {
                 yield break;
             }
+            // 验收用实际显示的边界。换过所有形态后检查并集，避免只验证默认姿势。
+            var displays = new Dictionary<Statue, Bounds>();
+            void Measure(Statue s)
+            {
+                SpriteRenderer figure = s.Figure!;
+                Bounds b = figure.bounds;
+                Vector3 marker = s.Interact!.PromptMarker.position;
+                Vector3 scale = figure.transform.lossyScale;
+                bool pair = s.Current.StatueArt.Any(a => a.StartsWith("pair:", StringComparison.OrdinalIgnoreCase));
+                bool fits = s.IsStone && b.size.x > 0f && b.size.y > 0f && Mathf.Abs(scale.x - scale.y) < 0.001f
+                    && Mathf.Abs(b.min.y - s.FigureBase) < 0.01f && b.min.y >= s.Floor
+                    && Mathf.Abs(marker.x - s.X) < 0.01f && marker.y > b.max.y + 1f
+                    && marker.y < s.Floor + Sanctum.UpperRise - Sanctum.SlabThick
+                    && StatueCarver.IsPair(figure.sprite) == pair && (s.RearSupport != null && s.RearSupport.activeSelf) == pair;
+                Check(fits, $"展位 / display {s.Current.Id} {b.size.x:F2}×{b.size.y:F2}, base {b.min.y - s.Floor:F2}, prompt gap {marker.y - b.max.y:F2}");
+                if (displays.TryGetValue(s, out Bounds other))
+                {
+                    b.Encapsulate(other);
+                }
+                displays[s] = b;
+            }
             foreach (Statue s in Sanctum.Statues)
             {
+                Measure(s);
                 lines.Add($"  - {s.Def.Id}: {string.Join(" / ", s.Def.Variants.Select(v => v.Id + (s.Def.IsBlack(v) ? "(黑线)" : "")))} 立绘 / art={(s.HasSprite ? (s.Figure != null && s.Figure.sprite != null ? s.Figure.sprite.name : "?") : "无 / none")} x={s.X:0.0} {(s.Upper ? "上 / upper" : "下 / lower")}");
             }
             // 全部图鉴条目（给缺立绘的雕像补 journal 名用）。
@@ -256,14 +278,14 @@ internal static class HallTour
                 string? savedBefore = rec.StatueVariant.TryGetValue(lever.Def.Id, out string? sv) ? sv : null;
                 BossDef orig = lever.Current;
                 // 低帧率下等一次就可能错过整段摆动，方向在受击当帧核对。
-                yield return Stand(lever.X + SanctumLayout.LeverOffset + 1.6f, lever.Floor, $"lever-before-{lever.Def.Id}");
+                yield return Stand(lever.LeverX + 1.6f, lever.Floor, $"lever-before-{lever.Def.Id}");
                 int plays = SanctumAudio.LeverPlays;
                 try
                 {
                     lever.Cycle(save: false, towardRight: false);
                     Check(SanctumAudio.LeverPlays > plays, $"拉杆响了原版音效 / lever played its sound ({SanctumAudio.LeverPlays - plays})");
-                    string fl = SanctumLayout.LeverFrame(lever);
-                    Check(IsLeverFrame(fl, 1, 6), $"拉杆往左倒 / lever falls left: {fl}");
+                    float left = LeverAngle(lever);
+                    Check(left > 0f && left <= 12.01f, $"拉杆向左摆 / lever swings left: {left:F1}°");
                     yield return Shot($"lever-swing-left-{lever.Def.Id}");
                     yield return new WaitForSeconds(0.3f);
                     yield return Shot($"lever-sinking-{lever.Def.Id}");
@@ -274,16 +296,15 @@ internal static class HallTour
                     }
                     Check(!lever.Swapping, $"拉杆换像动画播完 / lever swap animation finished (stone={lever.IsStone})");
                     yield return new WaitForSecondsRealtime(0.3f);
-                    Check(SanctumLayout.LeverFrame(lever) == "ant_lever_animated0000", $"拉杆立回去 / lever back upright: {SanctumLayout.LeverFrame(lever)}");
+                    Check(Mathf.Abs(LeverAngle(lever)) < 0.01f, $"拉杆立回去 / lever back upright: {LeverAngle(lever):F1}°");
                     Log($"拉杆 / lever {lever.Def.Id}: {orig.Id} → {lever.Current.Id}");
                     yield return Shot($"lever-after-{lever.Def.Id}");
-                    // 另一个方向（从左边敲往右倒，0007..0012）：只播拉杆，不换像。
-                    SanctumLayout.PlayLever(lever, towardRight: true);
-                    string fr = SanctumLayout.LeverFrame(lever);
-                    Check(IsLeverFrame(fr, 7, 12), $"拉杆往右倒 / lever falls right: {fr}");
+                    StatueDisplay.PlayLever(lever, towardRight: true);
+                    float right = LeverAngle(lever);
+                    Check(right < 0f && right >= -12.01f, $"拉杆向右摆 / lever swings right: {right:F1}°");
                     yield return Shot($"lever-swing-right-{lever.Def.Id}");
                     yield return new WaitForSecondsRealtime(0.6f);
-                    Check(SanctumLayout.LeverFrame(lever) == "ant_lever_animated0000", $"拉杆立回去 / lever back upright: {SanctumLayout.LeverFrame(lever)}");
+                    Check(Mathf.Abs(LeverAngle(lever)) < 0.01f, $"拉杆立回去 / lever back upright: {LeverAngle(lever):F1}°");
                 }
                 finally
                 {
@@ -323,6 +344,7 @@ internal static class HallTour
                     foreach (BossDef v in st.Def.Variants.Where(v => v != orig).ToList())
                     {
                         st.SetCurrent(v, save: false);
+                        Measure(st);
                         Sprite? want = Sanctum.CarvedStatue(v);
                         Check(st.IsStone && st.Figure != null && want != null && st.Figure.sprite == want, $"显示的是这个形态的石像 / showing this form's statue: {st.Def.Id}/{v.Id} = {(st.Figure != null && st.Figure.sprite != null ? st.Figure.sprite.name : "-")}");
                         yield return new WaitForSecondsRealtime(0.25f);
@@ -335,6 +357,23 @@ internal static class HallTour
                 }
                 string? savedAfter = rec.StatueVariant.TryGetValue(st.Def.Id, out string? sa) ? sa : null;
                 Check(savedBefore == savedAfter && st.Current == orig, $"形态预览没写存档、已换回 / form preview not saved and restored: {st.Def.Id}");
+            }
+            foreach (List<Statue> row in new[] { lower, upper })
+            {
+                float edge = Sanctum.HallLeft + Sanctum.BindingOffset;
+                foreach (Statue s in row)
+                {
+                    Bounds b = displays[s];
+                    bool clear = b.min.x > edge;
+                    edge = b.max.x;
+                    if (s.Def.Variants.Count > 1)
+                    {
+                        Bounds rod = s.GetComponentInChildren<StatueLever>().GetComponent<BoxCollider2D>().bounds;
+                        clear &= edge < rod.min.x && s.Lever != null && Mathf.Abs(s.Lever.bounds.center.x - rod.center.x) < 0.15f;
+                        edge = rod.max.x;
+                    }
+                    Check(clear, $"相邻展位和拉杆 / adjacent displays and lever {s.Def.Id}");
+                }
             }
             // 5. 升降：上层 → 下层
             yield return Stand(Sanctum.HallLeft + Sanctum.LiftOffset + 4f, u, "upper-near-lift");
@@ -688,16 +727,7 @@ internal static class HallTour
         }
     }
 
-    // 拉杆当前帧是不是 ant_lever_animated{from..to}（4 位编号）。
-    private static bool IsLeverFrame(string? name, int from, int to)
-    {
-        const string prefix = "ant_lever_animated";
-        if (name == null || !name.StartsWith(prefix, StringComparison.Ordinal))
-        {
-            return false;
-        }
-        return int.TryParse(name.Substring(prefix.Length), out int n) && n >= from && n <= to;
-    }
+    private static float LeverAngle(Statue s) => Mathf.DeltaAngle(0f, s.Lever!.transform.eulerAngles.z);
 
     private static bool Equipped(ToolItem? t)
     {

@@ -7,7 +7,7 @@
 
 BepInEx 5 插件。非官方粉丝作品，与 Team Cherry 无关。
 
-![织忆圣所的长椅和织机](docs/img/readme/loom-sanctum.jpg)
+![织忆圣所的悬茧和长椅](docs/img/readme/loom-sanctum.jpg)
 
 ## 快速开始
 
@@ -22,7 +22,7 @@ BepInEx 5 插件。非官方粉丝作品，与 Team Cherry 无关。
 | | |
 |:---:|:---:|
 | ![体型各异的石像](docs/img/readme/loom-gallery.jpg) | ![站在长廊入口](docs/img/readme/loom-lift.jpg) |
-| 在雕像前按「上」选难度。敲击旁边的拉杆可换形态。 | 在升降台上按「上」换层，松开后可再次搭乘。 |
+| 在雕像前按「上」选难度。敲杆换形态，杆上方的亮点标出当前选择。 | 在升降台上按「上」换层，松开后可再次搭乘。 |
 | ![选择难度](docs/img/readme/statue-challenge.jpg) | ![战斗场地](docs/img/readme/boss-fight.jpg) |
 | 三档难度各自记录胜场和最佳用时。 | 结束后回到原来的雕像或万神殿门前。 |
 

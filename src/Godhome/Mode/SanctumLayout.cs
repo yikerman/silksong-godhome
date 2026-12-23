@@ -1,5 +1,4 @@
-﻿using System.Collections;
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Godhome;
 
@@ -10,9 +9,6 @@ namespace Godhome;
 internal static class SanctumLayout
 {
     internal static int Placed { get; private set; }
-
-    /// <summary>拉杆在雕像中心右边多远（拉杆受击框也按它放，拉杆的图没借到也一样能敲）。</summary>
-    internal const float LeverOffset = 3.3f;
 
     // 色调
     internal static readonly Color Stone = new(0.74f, 0.78f, 0.89f);
@@ -84,15 +80,6 @@ internal static class SanctumLayout
         return p;
     }
 
-    internal static void Spin(SpriteRenderer? sr, float dps)
-    {
-        SanctumSpin? s = With<SanctumSpin>(sr);
-        if (s != null)
-        {
-            s.DegreesPerSecond = dps;
-        }
-    }
-
     /// <summary>一块纯色（大面积的暗底，不算“画”的东西）。</summary>
     internal static void Plane(Transform parent, string name, float x0, float y0, float x1, float y1, float z, Color c)
     {
@@ -144,6 +131,20 @@ internal static class SanctumLayout
         SanctumMotes.Room(t, left, right, f, light);
     }
 
+    internal static void Recess(Transform room, float x, float f, float z, float width)
+    {
+        var spires = Put(room, "weave", "weaver_shrine_bg_spires", x, f + 5.7f, z, width / 6.47f, 2.75f,
+            new Color(0.34f, 0.41f, 0.53f, 0.67f));
+        if (spires != null)
+        {
+            // 原片两边原本用来平铺。单独作壁龛时，两侧接上同景深的石柱。
+            foreach (float edge in new[] { spires.bounds.min.x, spires.bounds.max.x })
+            {
+                Put(room, "weave", "weaver_shrine_bg_pillar", edge, f + 6.1f, z - 0.01f, 1.8f, 2.91f, StoneDim);
+            }
+        }
+    }
+
     internal static void Gallery(Transform t, float left, float right, float f, Color light)
     {
         Colonnade(t, left, right, f, light);
@@ -170,12 +171,6 @@ internal static class SanctumLayout
             float moss = x + Vary(1f, 3.4f);
             float canopy = Mathf.Abs(x - (left + right) / 2f) < 5f ? x + 6.4f : x;
             PutTop(t, "weave", "Loom_Room_0034_6_short", canopy, f + 14.55f, -2.4f, 1.34f, 0.95f, ink, flip);
-            for (int i = 0; i < 3; i++)
-            {
-                PutTop(t, "weave", "weaver_rag", canopy - 1.2f + i * 1.25f, f + Vary(13.5f, 14.2f), -2.7f,
-                    Vary(0.68f, 1.1f), Vary(0.58f, 1.06f), ink, flip: i % 2 == 0);
-            }
-            Put(t, "web", "deep_nest_webs_0001_Layer-2", canopy - 1.5f, f + 12.2f, 3.1f, 1.25f, -1.59f, StoneDim, flip);
             // 上下层共用同一场景。檐影只压到楼板下沿，放到角色身后，避免染黑上一层。
             Put(t, "core_glows", "black_fader_moon", canopy, f + Sanctum.UpperRise - Sanctum.SlabThick, 0.59f,
                 6.7f, 1.03f, new Color(1f, 1f, 1f, 0.73f));
@@ -196,13 +191,6 @@ internal static class SanctumLayout
         }
     }
 
-    private static void Downlight(Transform t, float x, float f, Color c)
-    {
-        Put(t, "weave", "weaver_shrine_light", x, f + 7.35f, 3.35f, 2.2f, -1.72f, c);
-        Glow(t, x, f + 1.2f, 2.78f, 15f, 6f, c);
-        Glow(t, x, f + 4.42f, 3.46f, 9f, 17f, c);
-    }
-
     internal static void Pier(Transform t, float x, float f, bool lit)
     {
         PutBottom(t, "weave", "Loom_Room_0030_10", x, f - 0.51f, 2.65f, 1.02f, 1.53f, lit ? Stone : StoneDim);
@@ -221,59 +209,17 @@ internal static class SanctumLayout
         Placed = 0;
         Transform t = new GameObject("Hub").transform;
         t.SetParent(art, false);
-        float ax = Sanctum.AltarX;
 
         Plane(art, "Sky", -60f, f - 40f, Sanctum.AtriumRight + 60f, f + 80f, 45f, new Color(0.027f, 0.035f, 0.072f));
         Colonnade(t, Sanctum.HubLeft, Sanctum.HubRight, f, new Color(0.37f, 0.5f, 0.71f));
         HubArchitecture.Build(t, f);
-        Glow(t, ax, f + 9.2f, 13f, 24f, 26f, Gold(0.35f));
-        Downlight(t, ax, f, new Color(0.62f, 0.84f, 0.96f, 0.26f));
-        foreach (float x in new[] { 3.8f, 19.5f, 42.5f, 60.1f })
-        {
-            Put(t, "aspid", "Moss_clump_set", x, f - 1.18f, 2.43f, 0.8f, 1.29f, Stone);
-            Glow(t, x, f + 2.5f, 4.2f, 11f, 15f, new Color(0.29f, 0.55f, 0.43f, 0.39f));
-        }
-        Put(t, "weave", "weaver_shrine_bg_spires", ax, f + 5.2f, 10f, 2.92f, 3.18f, StoneDim);
+    }
 
-        foreach (float side in new[] { -1f, 1f })
-        {
-            bool flip = side > 0;
-            float x = ax + side * 11.35f;
-            Pier(t, x, f, false);
-            PutTop(t, "cradle", "cradle_lore_sign_arch_large", x + side * 4.25f, f + 15.8f, 3.4f,
-                1.02f, 1.02f, new Color(0.63f, 0.66f, 0.8f), flip: flip);
-            PutBottom(t, "weave", "Weaver_shrine_0004_1_tall_pole_bg_basic", ax + side * 6.8f, f - 1f, 5.65f, 1.45f, 1.52f, Stone);
-            Glow(t, x + side * 4.1f, f + 5.7f, 6.8f, 14f, 21f, Silk(0.22f));
-            if (flip)
-            {
-                Archive(t, x + side * 4.05f, f, true);
-            }
-
-            float lx = ax + side * 6.85f;
-            PutBottom(t, "weave", "junk__0015_weave_lamp", lx, f - 0.27f, 1.5f, 1f, 1f, Stone);
-            float ly = f + 6.16f;
-            Glow(t, lx, ly, 1.61f, 7f, 8.5f, Gold(0.31f));
-            Pulse(Glow(t, lx, ly, 1.41f, 2.3f, 2.5f, Gold(0.94f)), 3.6f, 0.76f, 1f, phase: side * 0.26f);
-            Put(t, "core_glows", "lantern_glow_000", lx, ly, 1.38f, 0.38f, 0f, Silk(0.93f));
-        }
-
-        float cy = f + 9f;
-        PutTop(t, "cradle", "Cradle__0011_web_hang", ax, f + 15f, 4.54f, 1.38f, 0.87f, Silk(0.55f));
-        Glow(t, ax, cy, 6.6f, 16f, 21f, Gold(0.44f));
-        Put(t, "weave", "power_rune", ax, cy + 0.22f, 5.6f, 1.52f, 1.35f, Gold(0.5f));
-        Spin(Put(t, "core_glows", "light_effect_v02", ax, cy, 5.3f, 1.6f, 0f, Gold(0.38f)), 2f);
-        for (int i = -2; i <= 2; i++)
-        {
-            PutTop(t, "cradle", "Cradle__0000_long_silk", ax + i * 1.01f, f + 15.7f, 4.75f,
-                0.19f, 0.64f, Silk(0.54f), flip: i < 0);
-        }
-        Put(t, "cradle", "Cradle__0024_orb_backing", ax, cy, 4.45f, 0.238f, 0f, Gold(0.49f));
-        Pulse(Put(t, "cradle", "Cradle__0022_orb_silk_mid", ax, cy, 4.3f, 0.253f, 0f, Gold(0.74f)), 5.6f, 0.43f);
-        Put(t, "cradle", "Cradle__0021_orb_outer", ax, cy, 4.2f, 0.227f, 0f, Silk(0.91f));
-        Pulse(Glow(t, ax, cy - 0.3f, 4.05f, 4.3f, 4.7f, Gold(0.46f)), 5.6f, 0.38f);
-        PutBottom(t, "weave", "weaver_shrine_statues_0001_1", ax, f - 0.67f, 3.6f, 1.13f, 0f, Stone);
-        Glow(t, ax, f + 0.63f, 1f, 12.5f, 4.2f, Gold(0.41f));
-        Motes(t, new Rect(ax - 4.2f, f + 0.62f, 8.4f, 11.72f), 2.2f, Silk(0.66f), 14, 0.058f, 0.112f, 0.27f);
+    internal static void FloorLamp(Transform room, float x, float f)
+    {
+        PutBottom(room, "weave", "junk__0016_weave_lamp", x, f - 0.44f, 1.48f, tint: Stone);
+        Glow(room, x, f + 5.3f, 1.59f, 5f, 7f, Gold(0.19f));
+        Pulse(Glow(room, x, f + 5.3f, 1.42f, 1.69f, 1.94f, Gold(0.65f)), 4.3f, 0.7f, phase: x * 0.06f);
     }
 
     internal static void Archive(Transform t, float x, float f, bool flip)
@@ -281,54 +227,6 @@ internal static class SanctumLayout
         PutBottom(t, "weave", "furniture__0029_loom_shelf", x, f - 0.67f, 3.6f, 1.03f, 1.1f, Stone, flip: flip);
         PutBottom(t, "weave", "weaver_scroll_pile_type_02", x, f - 0.65f, 3.25f, 0.73f, 0.75f, Stone, flip: flip);
         Pulse(Glow(t, x, f + 3.75f, 3.47f, 3.8f, 4.2f, Gold(0.23f)), 5f, phase: x * 0.08f);
-    }
-
-    internal static void BuildHall(Transform art, float f)
-    {
-        Transform t = new GameObject("Hall").transform;
-        t.SetParent(art, false);
-        float left = Sanctum.HallLeft, right = Sanctum.HallRight;
-        for (int level = 0; level < 2; level++)
-        {
-            float floor = f + level * Sanctum.UpperRise;
-            Color sky = level == 0 ? new Color(0.28f, 0.57f, 0.61f) : new Color(0.49f, 0.49f, 0.74f);
-            Gallery(t, left, right, floor, sky);
-            RoomDetails.Gallery(t, floor, level == 1);
-            Pier(t, left + (Sanctum.BoardOffset + Sanctum.LiftOffset) * 0.5f, floor, false);
-            Glow(t, left + (Sanctum.BoardOffset + Sanctum.BindingOffset) * 0.5f, floor + 5.8f, 6.6f, 21f, 19f, Gold(0.31f));
-            Put(t, "weave", "weaver_shrine_bg_spires", left + (Sanctum.BoardOffset + Sanctum.BindingOffset) * 0.5f, floor + 5.7f,
-                5.5f, 2.06f, 2.66f, StoneDim);
-            if (level == 1)
-            {
-                Archive(t, left + Sanctum.BoardOffset, floor, false);
-                Archive(t, left + Sanctum.BindingOffset, floor, true);
-            }
-        }
-
-        for (int i = 0; i < StatueCatalog.All.Count; i++)
-        {
-            (float x, float floor, bool upper) = Sanctum.StatueSpot(i);
-            float half = Sanctum.Spacing / 2f;
-            int column = i % Sanctum.LowerCount;
-            bool lit = column % 3 == 0;
-            Pier(t, x - half, floor, lit);
-            if (i + 1 == Sanctum.LowerCount || i + 1 == StatueCatalog.All.Count)
-            {
-                Pier(t, x + half, floor, true);
-            }
-            if (column % 3 == 1)
-            {
-                PutTop(t, "weave", "weaver_lift_deatails_0004_1", x, floor + 14.55f, 3.2f, 0.93f, 0.78f, Stone);
-                Glow(t, x, floor + 8.6f, 5f, 12f, 18f, upper ? Gold(0.24f) : Silk(0.17f));
-                Downlight(t, x, floor, new Color(0.54f, 0.76f, 0.88f, 0.22f));
-                Motes(t, new Rect(x - 2.5f, floor + 1.25f, 5f, 9.9f), 2.2f, Silk(0.57f), 5, 0.061f, 0.102f, 0.32f);
-            }
-            else
-            {
-                PutTop(t, "weave", "weaver_arch_details_0000_1", x, floor + 14.65f, 3.12f, 0.9f, 0.96f, Stone);
-                PutBottom(t, "weave", "mid_wall_tall_windowed", x, floor - 1.3f, 2.87f, 1.42f, 1.6f, StoneDim, flip: lit);
-            }
-        }
     }
 
     // ───────────────────────────── 门、升降 ─────────────────────────────
@@ -347,316 +245,5 @@ internal static class SanctumLayout
         light.a = 0.91f;
         Put(lit.transform, "weave", "loom_floor_small_glow", x, f + 0.15f, 0.11f, scale, 0.84f, light);
         return lit;
-    }
-
-    // ───────────────────────────── 雕像 ─────────────────────────────
-
-    private const float FigureHeight = 7.25f;
-    private const float FigureWidth = Sanctum.Spacing - 1.25f;
-    internal const float LeverWidth = 1.4f;
-
-    /// <summary>换像时石像沉下去多深（沉到底座和地面后面，同时淡出）。</summary>
-    private const float SinkDepth = 3f;
-
-    private static readonly Color StatueAura = new(0.56f, 0.77f, 1f, 0.19f);
-    private static readonly Color StoneTint = new(0.95f, 0.96f, 1f, 1f);
-
-    internal static void DressStatue(Statue s, Transform t, float x, float fy)
-    {
-        PutBottom(t, "weave", "weaver_shrine_statues_0001_1", x, fy, 0.85f, 0.56f, 0f, new Color(0.56f, 0.55f, 0.61f));
-        s.FigureBase = fy + 1.12f;
-        // 石像身后一团很淡的银光（不再是转动的光轮：石像不发光，是被照亮的）。
-        s.Aura = Put(t, "core_glows", "white_light", x, fy + 3.9f, 1.3f, 1.05f, 1.15f, StatueAura);
-        s.Light = Pulse(s.Aura, 6f, 0.8f, 1f, 0f, x * 0.013f);
-        // 顶上斜照下来的一束光，照在石像上。
-        s.Halo = Glow(t, x + 0.38f, fy + 7.6f, 1.35f, 5.8f, 16f, Gold(0.14f), -7f);
-        var fig = new GameObject("Figure");
-        fig.transform.SetParent(t, false);
-        s.Figure = Sanctum.Paint(fig, null, Color.white);
-        for (int i = 0; i < 3; i++)
-        {
-            s.Marks[i] = Put(t, "weave", "weaver_heat_lamp_core_anim0000", x - 0.75f + i * 0.75f, fy + 0.62f, 0.8f, 0.42f, 0f, Color.gray);
-        }
-        if (s.Def.Variants.Count > 1)
-        {
-            float lx = x + LeverOffset;
-            s.Lever = PutLever(t, lx, fy);
-            for (int i = 0; i < s.Def.Variants.Count; i++)
-            {
-                SpriteRenderer? pip = Put(t, "core_glows", "lantern_glow_000", lx - 0.28f * (s.Def.Variants.Count - 1) + 0.56f * i, fy + 3.55f, 0.65f, 0.16f, 0f, Gold(0.3f));
-                if (pip != null)
-                {
-                    s.Pips.Add(pip);
-                }
-            }
-        }
-    }
-
-    // ───────────────────────────── 拉杆 ─────────────────────────────
-
-    // 游戏里最常见的骨柄拉杆（ant 图集的 ant_lever_animated0000..0012，同一张 399x291 的画布、轴心在画布中心）：
-    // 0000 立着；0001..0006 往左倒下再弹回（从右边敲）；0007..0012 往右倒下再弹回（从左边敲）。
-    private const string LeverAtlas = "ant";
-    private const string LeverIdle = "ant_lever_animated0000";
-    private const float LeverScale = 0.85f;
-    private static readonly Color LeverTint = new(0.84f, 0.83f, 0.88f, 1f);
-
-    /// <summary>放拉杆：底下的圆球落在地面上（所有帧共用一个轴心，之后只换图、不挪位置）。</summary>
-    private static SpriteRenderer? PutLever(Transform t, float lx, float fy)
-    {
-        Sprite? sp = SanctumArt.Get(LeverAtlas, LeverIdle);
-        if (sp == null)
-        {
-            return null;
-        }
-        var go = new GameObject("Lever");
-        go.transform.SetParent(t, false);
-        go.transform.localScale = new Vector3(LeverScale, LeverScale, 1f);
-        // 立着那帧：圆球在轴心右下（画布 x≈205、离底边 12 像素）。按网格包围盒算，圆球底部稍微陷进地面一点。
-        Bounds b = sp.bounds;
-        go.transform.position = new Vector3(lx - b.center.x * LeverScale, fy - b.min.y * LeverScale - 0.04f, 0.7f);
-        Placed++;
-        return Sanctum.Paint(go, sp, LeverTint);
-    }
-
-    /// <summary>拉杆被敲：按敲的方向倒下再弹回（游戏 Lever 的 Hit Direction：从左边敲往右倒）。上一段动画没播完就先停掉（Codex 审查 v0.6.3 低 #3）。</summary>
-    internal static void PlayLever(Statue s, bool towardRight)
-    {
-        StopLever(s);
-        if (s.Lever != null)
-        {
-            s.LeverAnim = s.StartCoroutine(LeverFrames(s, s.Lever, towardRight));
-        }
-        // 游戏骨柄拉杆的受击音效（Lever.hitSound = bone_switch），在拉杆的位置播。
-        SanctumAudio.PlayLever(new Vector3(s.X + LeverOffset, s.Floor + 1f, 0f));
-    }
-
-    /// <summary>停掉拉杆动画、立回去。</summary>
-    internal static void StopLever(Statue s)
-    {
-        if (s.LeverAnim != null)
-        {
-            s.StopCoroutine(s.LeverAnim);
-            s.LeverAnim = null;
-        }
-        Sprite? idle = s.Lever != null ? SanctumArt.Get(LeverAtlas, LeverIdle) : null;
-        if (idle != null)
-        {
-            s.Lever!.sprite = idle;
-        }
-    }
-
-    /// <summary>拉杆现在显示的那一帧（巡视核对用）。</summary>
-    internal static string LeverFrame(Statue s) => s.Lever != null && s.Lever.sprite != null ? s.Lever.sprite.name : "";
-
-    private static IEnumerator LeverFrames(Statue s, SpriteRenderer lever, bool towardRight)
-    {
-        int first = towardRight ? 7 : 1;
-        // 按同一个起点采样。每帧单独 WaitForSeconds 会把六次帧取整误差都加到回弹时间里。
-        float started = Time.time;
-        float[] ends = { 0.04f, 0.09f, 0.18f, 0.26f, 0.32f, 0.37f };
-        for (int i = 0; i < ends.Length; i++)
-        {
-            if (Time.time - started >= ends[i])
-            {
-                continue;
-            }
-            if (lever == null)
-            {
-                yield break;
-            }
-            Sprite? sp = SanctumArt.Get(LeverAtlas, $"ant_lever_animated{first + i:0000}");
-            if (sp != null)
-            {
-                lever.sprite = sp;
-            }
-            while (Time.time - started < ends[i])
-            {
-                yield return null;
-            }
-        }
-        if (lever != null)
-        {
-            Sprite? idle = SanctumArt.Get(LeverAtlas, LeverIdle);
-            if (idle != null)
-            {
-                lever.sprite = idle;
-            }
-        }
-        if (s != null)
-        {
-            s.LeverAnim = null;
-        }
-    }
-
-    internal static void RefreshStatue(Statue s)
-    {
-        BossDef cur = s.Current;
-        bool black = s.CurrentIsBlack;
-        // 雕好的石像（StatueCarver，黑幕下已经雕完；同一个 Boss 的不同形态各有各的）；没雕成才去找图鉴立绘退回显示。
-        Sprite? stone = Sanctum.CarvedStatue(cur) ?? Sanctum.CarvedStatue(s.Def.Variants[0]);
-        Sprite? sprite = stone != null ? null : Sanctum.JournalSprite(cur) ?? Sanctum.JournalSprite(s.Def.Variants[0]);
-        s.HasSprite = stone != null || sprite != null;
-        s.IsStone = stone != null;
-        if (s.Figure != null)
-        {
-            Transform ft = s.Figure.transform;
-            s.Figure.sprite = stone ?? sprite ?? SanctumArt.Get("memory_weaver", "weaver_memory_silhouettes_0001_1");
-            Sprite? shown = s.Figure.sprite;
-            if (shown != null)
-            {
-                Bounds b = shown.bounds;
-                float scale = StatueSizing.Scale(b.size.x, b.size.y, FigureWidth, FigureHeight);
-                // 宽像给右侧拉杆的碰撞框让位。无拉杆和窄像都保持居中。
-                float inset = s.Def.Variants.Count > 1
-                    ? Mathf.Max(0f, b.extents.x * scale + LeverWidth / 2f - LeverOffset) : 0f;
-                ft.localScale = new Vector3(scale, scale, 1f);
-                ft.position = new Vector3(s.X - b.center.x * scale - inset, s.FigureBase - b.min.y * scale, 1f);
-                float top = s.FigureBase + b.size.y * scale;
-                s.Interact!.PromptMarker.position = new Vector3(s.X, Mathf.Max(s.Floor + 5.7f, top + 1.42f), 0f);
-                if (s.Aura != null)
-                {
-                    s.Aura.transform.position = new Vector3(s.X - inset, (top + s.FigureBase) / 2f, 1.3f);
-                }
-            }
-            // 石像本色是暖灰的石头；黑线版是暗紫的黑石。没雕成时退回：立绘褪成银白，没有立绘是暗色剪影。
-            s.Figure.color = stone != null
-                ? (black ? new Color(0.5f, 0.42f, 0.62f, 1f) : StoneTint)
-                : black ? new Color(0.62f, 0.5f, 0.74f, 1f) : (sprite != null ? new Color(0.86f, 0.88f, 0.97f, 1f) : new Color(0.2f, 0.2f, 0.25f, 1f));
-        }
-        SetColor(s.Aura, black ? new Color(0.5f, 0.16f, 0.62f, 0.22f) : StatueAura);
-        SetColor(s.Halo, black ? new Color(0.7f, 0.45f, 0.95f, 0.18f) : Gold(0.14f));
-        GodhomeSaveData rec = GodhomePlugin.Instance.Records;
-        BossRecord? br = rec.Bosses.TryGetValue(cur.Id, out BossRecord? r) ? r : null;
-        Color[] lit = { new(1f, 1f, 0.95f, 1f), new(1f, 0.8f, 0.32f, 1f), new(1f, 0.3f, 0.24f, 1f) };
-        for (int i = 0; i < 3; i++)
-        {
-            SetColor(s.Marks[i], br != null && br.ClearsAt(i) > 0 ? lit[i] : new Color(0.35f, 0.36f, 0.43f, 0.94f));
-        }
-        int idx = s.Def.Variants.IndexOf(cur);
-        for (int i = 0; i < s.Pips.Count; i++)
-        {
-            SetColor(s.Pips[i], i == idx ? (black ? new Color(0.8f, 0.5f, 1f, 0.95f) : Gold(0.95f)) : new Color(0.5f, 0.5f, 0.55f, 0.25f));
-        }
-    }
-
-    private static void SetColor(SpriteRenderer? sr, Color c)
-    {
-        if (sr == null)
-        {
-            return;
-        }
-        sr.color = c;
-        sr.GetComponent<SanctumPulse>()?.Rebase();
-    }
-
-    /// <summary>
-    /// 拉杆换像（照前作神居的 BossStatue：抖动 → 沉下 → 换 → 升起，带扬尘）。
-    /// 石像在底座和地面的后面（z 更远），沉下去时被它们挡住，同时淡出；用游戏时间，暂停时停住。
-    /// </summary>
-    internal static IEnumerator SwapStatue(Statue s)
-    {
-        SpriteRenderer? fig = s.Figure;
-        if (fig == null)
-        {
-            s.Refresh();
-            s.EndSwap();
-            yield break;
-        }
-        Transform ft = fig.transform;
-        Vector3 home = ft.position;
-        Color c0 = fig.color;
-        const float loosen = 0.18f, change = 0.5f, finish = 0.98f;
-        float started = Time.time;
-        Dust(s, 7);
-        while (Time.time - started < change)
-        {
-            if (fig == null)
-            {
-                yield break;
-            }
-            float t = Time.time - started;
-            float down = Mathf.Clamp01((t - loosen) / (change - loosen));
-            float shake = Mathf.Sin(t * 91f) * 0.07f * (1f - down);
-            ft.position = home + new Vector3(shake, -SinkDepth * down * down, 0f);
-            fig.color = new Color(c0.r, c0.g, c0.b, c0.a * (1f - down * down));
-            yield return null;
-        }
-        s.Refresh();
-        Vector3 home2 = ft.position;
-        Color c1 = fig.color;
-        Dust(s, 9);
-        while (Time.time - started < finish)
-        {
-            if (fig == null)
-            {
-                yield break;
-            }
-            float u = (Time.time - started - change) / (finish - change);
-            float rise = 1f - (1f - u) * (1f - u);
-            ft.position = home2 + Vector3.down * (SinkDepth * (1f - rise));
-            fig.color = new Color(c1.r, c1.g, c1.b, c1.a * Mathf.Clamp01(rise * 1.4f));
-            yield return null;
-        }
-        ft.position = home2;
-        fig.color = c1;
-        CameraFeedback.Shake(global::GlobalSettings.Camera.TinyShake, s);
-        Dust(s, 5);
-        s.EndSwap();
-    }
-
-    /// <summary>底座上扬起一阵灰尘（换像时）。</summary>
-    private static void Dust(Statue s, int n)
-    {
-        Sprite? puff = SanctumArt.Get("core_glows", "white_light");
-        if (puff == null)
-        {
-            return;
-        }
-        for (int i = 0; i < n; i++)
-        {
-            var go = new GameObject("Statue Dust");
-            go.transform.SetParent(s.transform, false);
-            go.transform.position = new Vector3(s.X + Random.Range(-1.9f, 1.9f), s.FigureBase + Random.Range(-0.1f, 0.3f), 0.7f);
-            SpriteRenderer sr = Sanctum.Paint(go, puff, new Color(0.62f, 0.6f, 0.57f, 0f), 1);
-            go.AddComponent<SanctumDust>().Init(sr, Random.Range(0.22f, 0.42f), Random.Range(0.8f, 1.3f), new Vector2(Random.Range(-0.5f, 0.5f), Random.Range(0.5f, 1.3f)));
-        }
-    }
-
-}
-
-/// <summary>换像时的一小团灰尘：慢慢飘起、变大、淡出，自己销毁（用游戏时间）。</summary>
-internal sealed class SanctumDust : MonoBehaviour
-{
-    private SpriteRenderer? sr;
-    private float size;
-    private float life;
-    private Vector2 vel;
-    private float t;
-
-    internal void Init(SpriteRenderer r, float startSize, float seconds, Vector2 velocity)
-    {
-        sr = r;
-        size = startSize;
-        life = seconds;
-        vel = velocity;
-        transform.localScale = Vector3.one * size;
-    }
-
-    private void Update()
-    {
-        t += Time.deltaTime;
-        float k = t / Mathf.Max(0.01f, life);
-        if (k >= 1f || sr == null)
-        {
-            Destroy(gameObject);
-            return;
-        }
-        transform.position += (Vector3)(vel * Time.deltaTime);
-        vel *= 1f - 1.5f * Time.deltaTime;
-        transform.localScale = Vector3.one * size * (1f + 1.2f * k);
-        Color c = sr.color;
-        c.a = 0.55f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, k * 1.3f)) * (1f - k);
-        sr.color = c;
     }
 }

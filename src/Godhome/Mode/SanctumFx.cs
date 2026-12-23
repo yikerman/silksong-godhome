@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Godhome;
 
-// [Godhome] 圣所里的小动效：发光呼吸、慢转、浮尘。都只改自己物体上的渲染器，不碰游戏逻辑。
+// [Godhome] 圣所里的小动效：发光呼吸、浮尘。都只改自己物体上的渲染器，不碰游戏逻辑。
 
 /// <summary>透明度（可选缩放）按正弦呼吸。</summary>
 internal sealed class SanctumPulse : MonoBehaviour
@@ -49,14 +49,6 @@ internal sealed class SanctumPulse : MonoBehaviour
             baseColor = sr.color;
         }
     }
-}
-
-/// <summary>慢慢转。</summary>
-internal sealed class SanctumSpin : MonoBehaviour
-{
-    internal float DegreesPerSecond = 6f;
-
-    private void Update() => transform.Rotate(0f, 0f, DegreesPerSecond * Time.deltaTime);
 }
 
 /// <summary>每个深度分段合批。微粒坐标在各自楼层内，视差由透视镜头产生。</summary>

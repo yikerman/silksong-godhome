@@ -20,9 +20,10 @@ namespace Godhome;
 ///   边缘压暗、迎光的外缘一道亮边；石头颗粒。
 /// - 生成的像素和摆放参数写入本地缓存，回标题时只释放 Unity 贴图、精灵。
 /// </summary>
-internal static class StatueCarver
+internal static partial class StatueCarver
 {
-    private const int MaxPixels = 400;
+    private const string SpritePrefix = "Statue ";
+    private const int NativeLimit = 400;
     private const int MinPixels = 300;
     private const int Pad = 10;
 
@@ -40,7 +41,8 @@ internal static class StatueCarver
         internal readonly int[] Tris;
         internal readonly Bounds Bounds;
         internal readonly bool Premultiplied;
-        internal bool Pair;
+        internal string? Pair;
+        internal int Pixels;
 
         internal Source(string key, string name, Texture texture, Vector2[] verts, Vector2[] uvs, int[] tris, Bounds bounds, bool premultiplied = false)
         {
@@ -113,6 +115,9 @@ internal static class StatueCarver
 
     internal static int Count => made.Count;
 
+    internal static bool IsPair(Sprite? sprite) =>
+        sprite != null && sprite.name.StartsWith(SpritePrefix + "pair:", StringComparison.Ordinal);
+
     internal static Sprite? Get(string? key) => key != null && cache.TryGetValue(key, out Sprite? s) ? s : null;
 
     /// <summary>
@@ -163,9 +168,6 @@ internal static class StatueCarver
                 catch (Exception e)
                 {
                     StatueDiskCache.Warn(e);
-                }
-                if (Get(pair.Key) != null)
-                {
                 }
                 if (Time.realtimeSinceStartup - frameStart >= 0.004f)
                 {
@@ -337,7 +339,7 @@ internal static class StatueCarver
             Object.Destroy(region);
         }
 
-        // 输出大小：按精灵的世界尺寸，最长边不超过 MaxPixels，也不超过原图的清晰度。
+        // 原图已有的细节保留到 NativeLimit。大像即使原画较小，也按展出的尺寸计算浮雕和亮边。
         // 清晰度按网格自己的包围盒和它在贴图上占的像素估（不受包围盒里透明留白影响；
         // tk2d 的帧可能在图集里转了 90 度，取两边里长的那条比，取样时按三角形自动转回来）（Codex 审查 v0.6.3 低）。
         Bounds b = src.Bounds;
@@ -350,10 +352,10 @@ internal static class StatueCarver
         }
         float meshLong = Mathf.Max(0.01f, Mathf.Max(vmax.x - vmin.x, vmax.y - vmin.y));
         float srcPpu = Mathf.Max(Mathf.Max((u1 - u0) * texW, (v1 - v0) * texH) / meshLong, 1f);
-        float ppu = Mathf.Min(srcPpu, MaxPixels / Mathf.Max(bw, bh));
-        // 原画太小的（有的立绘只有一百来像素）放大取样到最少 MinPixels：双线性放大是糊一点，但不会一格一格的，浮雕也有地方刻。
-        // 按实心部分算：第一遍雕完实心部分还不够大（画在一大块透明里），按比例放大重雕一遍（zoom）。
-        ppu = Mathf.Max(ppu, MinPixels / Mathf.Max(bw, bh)) * zoom;
+        float longSide = Mathf.Max(bw, bh);
+        float density = Mathf.Min(srcPpu, NativeLimit / longSide);
+        int minimum = Mathf.Max(MinPixels, src.Pixels);
+        float ppu = Mathf.Max(density, minimum / longSide) * zoom;
         int w = Mathf.CeilToInt(bw * ppu) + Pad * 2;
         int h = Mathf.CeilToInt(bh * ppu) + Pad * 2;
         var r = new float[w * h];
@@ -362,19 +364,19 @@ internal static class StatueCarver
         var a = new float[w * h];
         Rasterize(verts, uvs, tris, b.min, ppu, texW, texH, rx, ry, rw, rh, px, w, h, r, g, bl, a, src.Premultiplied);
 
-        Color32[] full = Stone(r, g, bl, a, w, h, src.Name.GetHashCode());
-        if (src.Pair)
+        if (src.Key == "journal:Song Golem")
         {
-            // 双生：同一尊再雕一个镜像的放在右后方（暗一些），前面那尊位置不变（轴心不用改）。
-            full = PairUp(full, ref w, h);
+            RestoreChorusHands(r, g, bl, a, w, h);
         }
+        bool ghost = src.Key == "journal:Clover Dancer";
         // 裁到实心的部分（留 2 像素边）：摆放按包围盒算，这样石像的最低点正好落在底座上，不会悬空。
         int x0 = w, y0 = h, x1 = -1, y1 = -1;
         for (int y = 0; y < h; y++)
         {
             for (int x = 0; x < w; x++)
             {
-                if (full[y * w + x].a >= 24)
+                int i = y * w + x;
+                if (a[i] > 0f && StoneAlpha(r[i], g[i], bl[i], a[i], ghost, out _) >= 24)
                 {
                     x0 = Mathf.Min(x0, x);
                     x1 = Mathf.Max(x1, x);
@@ -393,18 +395,29 @@ internal static class StatueCarver
         y1 = Mathf.Min(h - 1, y1 + 2);
         int tw = x1 - x0 + 1, th = y1 - y0 + 1;
         int solidLong = Mathf.Max(tw, th);
-        if (zoom == 1f && solidLong < MinPixels * 0.85f)
+        if (zoom == 1f && solidLong < minimum * 0.85f)
         {
-            return Carve(src, rt, Mathf.Min(4f, MinPixels / (float)Mathf.Max(1, solidLong)));
+            return Carve(src, rt, Mathf.Min(4f, minimum / (float)solidLong));
         }
-        var rgba = new byte[tw * th * 4];
-        for (int y = 0; y < th; y++)
+        // 首轮取样可能因透明留边过多而需要重采。尺寸确定后才做浮雕的多轮模糊。
+        Color32[] full = Stone(r, g, bl, a, w, h, src.Name.GetHashCode(), ghost: ghost);
+        // 合像从已裁好的单体量起。镜像雕刻时把光向也翻转，使两尊都从左上受光。
+        StatuePixels image;
+        if (src.Pair is string twin)
         {
-            MemoryMarshal.AsBytes(full.AsSpan((y + y0) * w + x0, tw)).CopyTo(rgba.AsSpan(y * tw * 4));
+            Color32[] mirror = Stone(r, g, bl, a, w, h, src.Name.GetHashCode(), reflected: true);
+            image = PairUp(twin, full, mirror, w, x0, y0, tw, th, ppu);
         }
-        // 轴心放在原精灵的原点上（和原立绘的世界位置一致）；摆放代码按包围盒算，不依赖它。
-        float ox = Pad - b.min.x * ppu - x0, oy = Pad - b.min.y * ppu - y0;
-        var image = new StatuePixels(tw, th, ox / tw, oy / th, ppu, rgba);
+        else
+        {
+            var rgba = new byte[tw * th * 4];
+            for (int y = 0; y < th; y++)
+            {
+                MemoryMarshal.AsBytes(full.AsSpan((y + y0) * w + x0, tw)).CopyTo(rgba.AsSpan(y * tw * 4));
+            }
+            float ox = Pad - b.min.x * ppu - x0, oy = Pad - b.min.y * ppu - y0;
+            image = new StatuePixels(tw, th, ox / tw, oy / th, ppu, rgba);
+        }
         Sprite sprite = CreateSprite(src.Key, image);
         if (diskDirectory is string dir)
         {
@@ -433,7 +446,7 @@ internal static class StatueCarver
             tex.Apply(false, true);
             Sprite sp = Sprite.Create(tex, new Rect(0, 0, image.Width, image.Height),
                 new Vector2(image.PivotX, image.PivotY), image.Ppu, 0, SpriteMeshType.FullRect);
-            sp.name = "Statue " + key;
+            sp.name = SpritePrefix + key;
             made.Add(tex);
             return sp;
         }
@@ -444,54 +457,45 @@ internal static class StatueCarver
         }
     }
 
-    /// <summary>
-    /// 一前一后两尊：画布加宽一半，后面那尊是镜像、压暗、往右挪半个身位，前面那尊盖在上面（按透明度叠）。
-    /// 前面那尊在画布里的位置不变。
-    /// </summary>
-    private static Color32[] PairUp(Color32[] one, ref int w, int h)
+    private static StatuePixels PairUp(string id, Color32[] one, Color32[] mirror, int stride,
+        int x0, int y0, int width, int height, float ppu)
     {
-        int shift = w / 2;
-        int w2 = w + shift;
-        var outPx = new Color32[w2 * h];
-        for (int y = 0; y < h; y++)
+        var (step, rise) = StatueSizing.PairShift(id, width, height);
+        int w = width + step, h = height + rise;
+        var rgba = new byte[w * h * 4];
+        Span<Color32> pixels = MemoryMarshal.Cast<byte, Color32>(rgba.AsSpan());
+        bool faceRight = id == "moss_mother_duo";
+        for (int y = 0; y < height; y++)
         {
-            for (int x = 0; x < w; x++)
+            int row = (y + y0) * stride + x0;
+            for (int x = 0; x < width; x++)
             {
-                Color32 c = one[y * w + (w - 1 - x)];
-                if (c.a == 0)
-                {
-                    continue;
-                }
-                outPx[y * w2 + x + shift] = new Color32((byte)(c.r * 0.72f), (byte)(c.g * 0.72f), (byte)(c.b * 0.74f), c.a);
+                Color32 c = faceRight ? one[row + x] : mirror[row + width - 1 - x];
+                pixels[(y + rise) * w + x] = new Color32((byte)(c.r * 0.76f), (byte)(c.g * 0.78f), (byte)(c.b * 0.82f), c.a);
             }
         }
-        for (int y = 0; y < h; y++)
+        for (int y = 0; y < height; y++)
         {
-            for (int x = 0; x < w; x++)
+            int row = (y + y0) * stride + x0;
+            for (int x = 0; x < width; x++)
             {
-                Color32 f = one[y * w + x];
-                if (f.a == 0)
+                Color32 front = faceRight ? mirror[row + width - 1 - x] : one[row + x];
+                if (front.a == 0)
                 {
                     continue;
                 }
-                int k = y * w2 + x;
-                Color32 d = outPx[k];
-                float fa = f.a / 255f;
-                float da = d.a / 255f * (1f - fa);
-                float oa = fa + da;
-                if (oa <= 0f)
-                {
-                    continue;
-                }
-                outPx[k] = new Color32(
-                    (byte)((f.r * fa + d.r * da) / oa),
-                    (byte)((f.g * fa + d.g * da) / oa),
-                    (byte)((f.b * fa + d.b * da) / oa),
-                    (byte)(oa * 255f));
+                int k = y * w + x + step;
+                Color32 back = pixels[k];
+                float a = front.a, b = back.a * (1f - a / 255f);
+                float opacity = a + b;
+                pixels[k] = new Color32(
+                    (byte)((front.r * a + back.r * b) / opacity),
+                    (byte)((front.g * a + back.g * b) / opacity),
+                    (byte)((front.b * a + back.b * b) / opacity),
+                    (byte)opacity);
             }
         }
-        w = w2;
-        return outPx;
+        return new StatuePixels(w, h, 0.5f, 0f, ppu, rgba);
     }
 
     /// <summary>按精灵网格的三角形，把图集上的像素（双线性取样）画到输出格子里。</summary>
@@ -580,7 +584,8 @@ internal static class StatueCarver
 
     // ───────────────────────────── 雕刻 ─────────────────────────────
 
-    private static Color32[] Stone(float[] r, float[] g, float[] b, float[] a, int w, int h, int seed)
+    private static Color32[] Stone(float[] r, float[] g, float[] b, float[] a, int w, int h, int seed,
+        bool reflected = false, bool ghost = false)
     {
         int n = w * h;
         float s = Mathf.Max(w, h) / 512f;
@@ -611,7 +616,8 @@ internal static class StatueCarver
             height[i] = aBig[i] + aMid[i] * 0.5f + lumBlur[i] * 0.3f - groove[i] * 0.3f;
         }
         // 左上方的光（贴图 y 向上）
-        const float lx = -0.55f, ly = 0.65f, lz = 0.52f;
+        float lx = reflected ? 0.55f : -0.55f;
+        const float ly = 0.65f, lz = 0.52f;
         float ln = Mathf.Sqrt(lx * lx + ly * ly + lz * lz);
         const float k = 9f;
         var rng = new System.Random(seed);
@@ -641,13 +647,27 @@ internal static class StatueCarver
                 float egy = (aRim[Mathf.Min(y + 1, h - 1) * w + x] - aRim[Mathf.Max(y - 1, 0) * w + x]) * 0.5f;
                 float rim = Mathf.Clamp01((-egx * lx - egy * ly) * 6f) * a[i];
                 v = Mathf.Clamp01(v + 0.35f * rim * (1f - v));
-                // 石头没有半透明的羽毛、烟雾：把透明度收紧成实心的边（原画柔和的外缘变成石料的轮廓）。
-                float alpha = Smooth(0.1f, 0.55f, a[i]);
+                byte alpha = StoneAlpha(r[i], g[i], b[i], a[i], ghost, out float veil);
+                v += 0.54f * veil * (1f - v);
                 // 中性偏冷的灰石（圣所的光是暖的，暖色石料在里面会变成奶黄色）。
-                outPx[i] = new Color32((byte)(v * 0.88f * 255f), (byte)(v * 0.88f * 255f), (byte)(v * 0.9f * 255f), (byte)(alpha * 255f));
+                outPx[i] = new Color32((byte)(v * 0.88f * 255f), (byte)(v * 0.88f * 255f), (byte)(v * 0.9f * 255f), alpha);
             }
         }
         return outPx;
+    }
+
+    private static byte StoneAlpha(float r, float g, float b, float a, bool ghost, out float veil)
+    {
+        float alpha = Smooth(0.1f, 0.55f, a);
+        veil = 0f;
+        // 三叶草舞伴是原画中的半透明白影。保留透光，在暗窗前也能读出舞步。
+        if (ghost)
+        {
+            float white = Smooth(0.8f, 0.97f, Mathf.Min(r, Mathf.Min(g, b)));
+            veil = white * (1f - Smooth(0.62f, 0.9f, a));
+            alpha = Mathf.Lerp(alpha, 0.88f * Smooth(0.055f, 0.47f, a), veil);
+        }
+        return (byte)(alpha * 255f);
     }
 
     private static float Smooth(float e0, float e1, float x)

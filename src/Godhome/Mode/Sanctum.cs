@@ -32,15 +32,13 @@ internal static class Sanctum
     internal const float HubGateX = 56f;
     internal const float AltarX = 31f;
     internal const float HallLeft = 120f;
-    internal const float Spacing = 7.5f;
-    internal const float FirstStatue = 34.5f;
     internal static int LowerCount => (StatueCatalog.All.Count + 1) / 2;
     internal const float UpperRise = 15f;
     internal const float SlabThick = 1.5f;
     internal const float CamAbove = 5.8f;
     internal const float HallGateOffset = 5.75f;
     internal const float BoardOffset = 20.5f;
-    internal const float BindingOffset = FirstStatue - Spacing;
+    internal const float BindingOffset = 27f;
 
     // 丝门和相邻升降间留一段可站立的地面。落在正中，两个提示都不会触发。
     internal const float LandingOffset = 3.75f;
@@ -249,7 +247,7 @@ internal static class Sanctum
         }
         // 地面：长椅脚下（原地形还开着的时候量）。
         FloorY = MeasureFloor(bench.transform.position, scene);
-        HallRight = HallLeft + FirstStatue + Mathf.Max(0, LowerCount - 1) * Spacing + 8f + LiftOffset;
+        HallRight = StatueSizing.Arrange(StatueCatalog.All, LowerCount) + 8f + LiftOffset;
 
         PickReferences(all);
         HideOriginal(all);
@@ -274,10 +272,8 @@ internal static class Sanctum
     /// <summary>雕像 i 的位置（和 BuildArt 摆雕像的算法一样：一半在下层，一半在上层）。</summary>
     internal static (float X, float Floor, bool Upper) StatueSpot(int i)
     {
-        int lower = LowerCount;
-        bool up = i >= lower;
-        int k = up ? i - lower : i;
-        return (HallLeft + FirstStatue + k * Spacing, up ? UpperY : FloorY, up);
+        bool up = i >= LowerCount;
+        return (StatueSizing.Site(StatueCatalog.All[i].Id).X, up ? UpperY : FloorY, up);
     }
 
     internal static bool IsStatueSpot(string? spot) => spot != null && StatueCatalog.All.Any(s => s.Id == spot);
@@ -701,7 +697,7 @@ internal static class Sanctum
     /// <summary>美术要用的图集（文件名去掉 .spriteatlas.bundle）。</summary>
     internal static readonly string[] Atlases =
     {
-        "weave", "weaver_lift", "core_glows", "weaver_rune_gate", "threads", "weave_gate", "memory_weaver", "cradle", "aspid", "web",
+        "weave", "weaver_lift", "core_glows", "weaver_rune_gate", "weave_gate", "memory_weaver", "cradle", "aspid", "web",
         // 雕像旁的拉杆：游戏里最常见的那种骨柄拉杆（ant_lever_animated，骸底东边、猎者小径的 Lever 都用它）。
         "ant",
         // 万神殿：束缚图标（物品栏的织针、面具、纹章、丝轴，工具栏上锁的丝）、门上的徽记（成就图标）、
@@ -834,7 +830,7 @@ internal static class Sanctum
             }
         }
         Section("hub", () => SanctumLayout.BuildHub(artRoot, FloorY));
-        Section("hall", () => SanctumLayout.BuildHall(artRoot, FloorY));
+        Section("hall", () => GalleryArchitecture.Build(artRoot, FloorY));
         Section("summary", () => SanctumBoard.Prepare(artRoot, HallLeft + BoardOffset, FloorY));
         Section("bindings", () => BindingStand.Prepare(artRoot, HallLeft + BindingOffset, FloorY));
 
@@ -851,7 +847,7 @@ internal static class Sanctum
         Section("bench", RestyleBench);
 
         // 万神殿前厅和门。
-        Section("atrium", () => AtriumLayout.BuildAtrium(artRoot, FloorY));
+        Section("atrium", () => AtriumArchitecture.Build(artRoot, FloorY));
         Doors.Clear();
         for (int i = 0; i < PantheonCatalog.All.Count; i++)
         {
@@ -1079,7 +1075,7 @@ internal static class Sanctum
         s.Def = def;
         s.Floor = floor;
         s.Upper = upper;
-        SanctumLayout.DressStatue(s, go.transform, x, floor);
+        StatueDisplay.Build(s);
 
         // 交互（“挑战”）。InteractableBase.Awake 里的 OnValidate 会改提示文字，所以加完组件再设。
         var trig = new GameObject("Challenge") { layer = InteractLayer };
@@ -1103,10 +1099,10 @@ internal static class Sanctum
         {
             var hitGo = new GameObject("Lever Hit") { layer = hitLayer };
             hitGo.transform.SetParent(go.transform, false);
-            hitGo.transform.position = new Vector3(x + SanctumLayout.LeverOffset, floor + 1.4f, 0f);
+            hitGo.transform.position = new Vector3(s.LeverX, floor + 1.4f, 0f);
             BoxCollider2D hc = hitGo.AddComponent<BoxCollider2D>();
             hc.isTrigger = true;
-            hc.size = new Vector2(SanctumLayout.LeverWidth, 2.8f);
+            hc.size = new Vector2(StatueDisplay.LeverWidth, 2.8f);
             hitGo.AddComponent<StatueLever>().Statue = s;
         }
         s.Init();
@@ -1154,7 +1150,7 @@ internal static class Sanctum
             }
             bool pair = spec.StartsWith(PairPrefix, StringComparison.OrdinalIgnoreCase);
             string record = pair ? spec.Substring(PairPrefix.Length) : spec;
-            string journalKey = (pair ? PairPrefix : "journal:") + record;
+            string journalKey = pair ? PairPrefix + b.Id + ":" + record : "journal:" + record;
             if (seen.Add(journalKey))
             {
                 yield return (journalKey, () =>
@@ -1165,7 +1161,7 @@ internal static class Sanctum
                         return null;
                     }
                     var source = StatueCarver.Source.FromSprite(journalKey, sprite);
-                    source.Pair = pair;
+                    source.Pair = pair ? b.Id : null;
                     return source;
                 });
             }
@@ -1277,6 +1273,7 @@ internal static class Sanctum
                     var src = NextSource(v, lease, tried);
                     if (src != null)
                     {
+                        src.Pixels = StatueSizing.Pixels(v.Id);
                         batch.TryAdd(src.Key, src);
                     }
                 }
@@ -1725,6 +1722,9 @@ internal sealed class Statue : MonoBehaviour
     internal BossDef Current = null!;
     internal float Floor;
     internal bool Upper;
+    internal StatueSite Site => StatueSizing.Site(Def.Id);
+    internal float LeverX => X + Site.LeverOffset;
+    internal GameObject? RearSupport;
     internal SpriteRenderer? Figure;
     internal SpriteRenderer? Aura;
     internal SanctumPulse? Light;
@@ -1762,7 +1762,6 @@ internal sealed class Statue : MonoBehaviour
 
     /// <summary>
     /// 拉杆：换到下一个版本。save = 记进模式存档（巡视预览时不记，Codex 审查 v0.5.0 #8）。
-    /// 像前作的神居雕像那样换像：石像抖动、扬尘、沉进底座，换成另一尊再升上来（SanctumLayout.SwapStatue）。
     /// </summary>
     internal void Cycle(bool save = true, bool towardRight = true)
     {
@@ -1776,8 +1775,8 @@ internal sealed class Statue : MonoBehaviour
         {
             GodhomePlugin.Instance.Records.StatueVariant[Def.Id] = Current.Id;
         }
-        SanctumLayout.PlayLever(this, towardRight);
-        swap = StartCoroutine(SanctumLayout.SwapStatue(this));
+        StatueDisplay.PlayLever(this, towardRight);
+        swap = StartCoroutine(StatueDisplay.Swap(this));
         GodhomePlugin.Log.LogInfo($"[Godhome] 拉杆 / lever {Def.Id} → {Current.Id}{(CurrentIsBlack ? "（黑线 / black thread）" : "")}{(save ? "" : "（不记存档 / not saved）")}");
     }
 
@@ -1789,7 +1788,7 @@ internal sealed class Statue : MonoBehaviour
             StopCoroutine(swap);
             swap = null;
         }
-        SanctumLayout.StopLever(this);
+        StatueDisplay.StopLever(this);
         Current = b;
         if (save)
         {
@@ -1798,10 +1797,9 @@ internal sealed class Statue : MonoBehaviour
         Refresh();
     }
 
-    /// <summary>换像动画结束（SanctumLayout.SwapStatue 最后调）。</summary>
     internal void EndSwap() => swap = null;
 
-    internal void Refresh() => SanctumLayout.RefreshStatue(this);
+    internal void Refresh() => StatueDisplay.Refresh(this);
 }
 
 /// <summary>雕像的交互：“挑战”提示，按下后打开挑战面板（选难度）。</summary>

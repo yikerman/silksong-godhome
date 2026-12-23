@@ -2,20 +2,22 @@
 
 ## Unreleased · 开发版
 
-- The main hall now has solid walls and a vaulted ceiling. The gallery and pantheon halls have new windows, hanging moss, scrolls and shafts of light. Dust and silk drift at different depths.
+- A cocoon hangs from the stone arch over the bench. The old harp marks the warm western hall, and the scrolls catch the cool light from the east. Closed walls hide the floor edges on ultrawide screens.
+- The 48 pedestals keep their order. Taller opponents have room under higher arches, small statues stand on raised plinths, and both Moss Mothers and both Great Conchflies appear together in their paired fights. Lever lights show the selected form.
 - Fixed an issue at low frame rates that could leave The Unravelled’s summoned husks invincible.
 - Gates and lifts give a short camera shake on departure and arrival. The game’s camera and controller settings apply independently. Tier lamps, bindings and results respond to the current selection.
 - Fixed a stalled Lugoli intro when the game recycled the gong’s audio source early.
-- The Loom now uses Silksong’s Weaver lifts. Both ends of the gallery have lifts and return gates. Large and small bosses retain more of their relative size in stone.
+- The Loom now uses Silksong’s Weaver lifts. Both ends of the gallery have lifts and return gates.
 - After a victory you have three seconds to Bind. An ongoing Bind can finish for up to another 1.5 seconds. The pantheon clock skips this interval.
 - Statues remember your last tier and track each tier separately. In a pantheon, **Retry Battle** turns the rest of the run into practice. Practice leaves records and unlocks unchanged.
 - The Loom replaces the optional Hollow Knight rooms. Older Godhome saves keep their records and open at the Loom’s bench. The installer now needs only BepInEx, DataManager and I18N.
 
-- 主厅添了围墙和拱顶。长廊与万神殿各层有了不同的窗光、垂苔与卷轴，近处的丝屑和远处的浮尘随镜头错落移动。
+- 主厅的茧悬在长椅上方。向西走，暖光照亮旧琴。向东走，冷窗下堆着卷轴。万神殿也换上了石拱和高窗。修好了断在半空的丝线和超宽屏下露出墙外的地板。
+- 长廊沿用原来的顺序，按对手体型调整了 48 座石像的间距和高低。双生苔母和巨型螺蝇都能看到一对石像同立一座。拉杆上方的灯点标出当前形态。
 - 修复低帧率下失缚怨魂召来的尸壳可能一直无敌、战斗无法继续的问题。
 - 丝门和升降台在出发与抵达时短震。震屏和手柄振动分别受游戏设置控制。难度灯芯、束缚和结算都有新的动效，雕像换形更快。
 - 修复锣声音源提前回收时，卢戈利迟迟不出场的问题。
-- 圣所改用《丝之歌》的织者升降台。长廊两端都能换层或返回圣所，石像的大小也更接近对手的相对体型。
+- 圣所改用《丝之歌》的织者升降台。长廊两端都能换层或返回圣所。
 - 胜利后有 3 秒可以缚丝。已经开始的缚丝最多再等 1.5 秒，这段时间不计入连战用时。
 - 雕像记住上次挑战的难度，各档分别记录战绩。万神殿中选择「重试本战」后，本轮转为练习，战绩和解锁进度保持原样。
 - 移除前作房间。旧神居存档会从圣所的长椅醒来，保留原有战绩。安装只需 BepInEx、DataManager 和 I18N。

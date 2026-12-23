@@ -8,7 +8,7 @@ This branch builds on the [original Godhome mod](https://github.com/passionsugar
 
 A BepInEx 5 plugin. Unofficial fan work, not affiliated with Team Cherry.
 
-![The bench under the Loom](docs/img/readme/loom-sanctum.jpg)
+![The cocoon above the bench](docs/img/readme/loom-sanctum.jpg)
 
 ## Quick start
 
@@ -23,7 +23,7 @@ Your normal saves are not touched: the mod only changes things inside this save.
 | | |
 |:---:|:---:|
 | ![Statues of different sizes](docs/img/readme/loom-gallery.jpg) | ![The lift at the entrance](docs/img/readme/loom-lift.jpg) |
-| Press Up at a statue to challenge it. Strike its lever to change forms. | Press Up to ride the lift. Release the key before riding back. |
+| Press Up at a statue to choose a difficulty. Strike the lever to switch forms. The light above it marks the selected form. | Press Up to ride the lift. Release the key before riding back. |
 | ![Choosing a difficulty](docs/img/readme/statue-challenge.jpg) | ![A boss fight](docs/img/readme/boss-fight.jpg) |
 | Each tier tracks wins and best times separately. | Return to the statue or pantheon door after the challenge. |
 

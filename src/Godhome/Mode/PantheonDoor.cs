@@ -32,10 +32,10 @@ internal sealed class PantheonDoor : MonoBehaviour
     internal GameObject Sill = null!;
     internal Color Light => Def.Id switch
     {
-        "p1" => new Color(1f, 0.59f, 0.33f),
-        "p2" => new Color(1f, 0.51f, 0.71f),
-        "p3" => new Color(0.48f, 0.89f, 1f),
-        "p4" => new Color(0.77f, 0.55f, 1f),
+        "p1" => new Color(1f, 0.74f, 0.49f),
+        "p2" => new Color(0.97f, 0.67f, 0.63f),
+        "p3" => new Color(0.59f, 0.84f, 0.95f),
+        "p4" => new Color(0.76f, 0.70f, 0.97f),
         _ => SanctumLayout.Gold(1f),
     };
 
@@ -179,46 +179,6 @@ internal static class AtriumLayout
             : SanctumLayout.Put(t, atlas, name, x, y, z, s, 0f, tint);
     }
 
-    internal static void BuildAtrium(Transform art, float f)
-    {
-        Transform t = new GameObject("Atrium").transform;
-        t.SetParent(art, false);
-        float l = Sanctum.AtriumLeft, r = Sanctum.AtriumRight;
-        float center = l + Sanctum.AtriumDoorTop;
-        for (int level = 0; level < 3; level++)
-        {
-            float y = f + level * Sanctum.AtriumRise;
-            Color sky = level switch
-            {
-                0 => new Color(0.61f, 0.42f, 0.36f),
-                1 => new Color(0.45f, 0.38f, 0.65f),
-                _ => new Color(0.77f, 0.64f, 0.39f),
-            };
-            SanctumLayout.Gallery(t, l, r, y, sky);
-            RoomDetails.Atrium(t, y, level);
-            if (level < 2)
-            {
-                SanctumLayout.Pier(t, center, y, true);
-                SanctumLayout.Pier(t, center - 15.6f, y, false);
-                SanctumLayout.Pier(t, center + 15.6f, y, false);
-            }
-            else
-            {
-                SanctumLayout.Glow(t, center, y + 8.3f, 10f, 34f, 27f, SanctumLayout.Gold(0.54f));
-                foreach (float side in new[] { -1f, 1f })
-                {
-                    SanctumLayout.Pier(t, center + side * 10.3f, y, true);
-                    SanctumLayout.PutTop(t, "cradle", "cradle_lore_sign_arch_large", center + side * 4.76f,
-                        y + 15.4f, 4.25f, 1f, 1.13f, SanctumLayout.Stone, flip: side < 0);
-                    SanctumLayout.PutTop(t, "cradle", "Cradle__0000_long_silk_faded", center + side * 8.3f,
-                        y + 16.5f, 3.7f, 0.62f, 0.72f, SanctumLayout.Silk(0.61f), flip: side < 0);
-                }
-            }
-        }
-        SanctumLayout.Archive(t, r - 8.4f, f, true);
-        SanctumLayout.Archive(t, l + 15f, Sanctum.AtriumTopFloor, false);
-    }
-
     internal static void DressDoor(PantheonDoor d, Transform t)
     {
         float x = d.X, f = d.Floor, s = d.Size;
@@ -239,7 +199,10 @@ internal static class AtriumLayout
         d.Panel = PutH(t, "weave", "power_rune", x, f + 3.26f * s, 1.26f, 4.63f * s, d.Light);
         SanctumLayout.Pulse(d.Panel, 5.9f, 0.72f, phase: x * 0.02f);
         SanctumLayout.Put(t, "weave", "loom_arch_tiny_cap", x, ey + 1.04f * s, 0.94f, 1.29f * s, 0.84f, stone);
-        SanctumLayout.Put(t, "weave", "weaver_arch_details_0001_1_rod", x, ey, 0.92f, 0.84f * s, 0.82f, stone);
+        var left = new Vector2(x + MarkX[0] * s, ey);
+        var right = new Vector2(x + MarkX[3] * s, ey);
+        LoomDetail.Tie(t, left, right, 0.82f, 0.31f * s, -0.42f * s, SanctumLayout.Stone);
+        LoomDetail.Tie(t, left, right, 0.82f, 0.16f * s, 0.31f * s, SanctumLayout.Stone);
         d.Sill = SanctumLayout.Threshold(t, x, f, d.Opening, d.Light);
         d.Plaque = PutH(t, "core_glows", "white_light_donut_strong", x, ey, 0.81f, 3.9f * s, d.Light);
         if (!string.IsNullOrEmpty(d.Def.Emblem))
@@ -306,7 +269,7 @@ internal static class AtriumLayout
         d.Sill.SetActive(!d.Locked);
         Set(d.Emblem, d.Locked ? new Color(0.48f, 0.47f, 0.53f) : done ? Color.white : new Color(0.75f, 0.74f, 0.82f));
         Set(d.Panel, d.Locked ? new Color(0.36f, 0.37f, 0.49f, 0.4f) : light);
-        light.a = done ? 0.53f : 0.36f;
+        light.a = done ? 0.41f : 0.28f;
         Set(d.BackGlow, d.Locked ? new Color(0.48f, 0.53f, 0.82f, 0.3f) : light);
         Set(d.Plaque, d.Locked ? Dark : light);
         for (int i = 0; i < 4; i++)
