@@ -1,11 +1,5 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
-using UnityEngine.ResourceManagement.ResourceLocations;
-using UnityEngine.ResourceManagement.ResourceProviders;
 
 namespace Godhome;
 
@@ -26,35 +20,8 @@ internal sealed class SylphsongEffects : MonoBehaviour
 
     private void Start()
     {
-        glowAsset = Borrow<GameObject>("localpoolprefabs_assets_bench", "Assets/Sprites/Effects/Bench_Silk_Recharge/Silk_Recharge_glow.prefab");
-        soundAsset = Borrow<AudioClip>("herosfxstatic_assets_all", "Assets/Audio/SFX/Heroes/Knight/focus_ready.wav");
-    }
-
-    internal static AsyncOperationHandle<T> Borrow<T>(string group, string path, params string[] dependencies) where T : UnityEngine.Object
-    {
-        try
-        {
-            var bundle = GameAssetBundle.Find(group);
-            var provider = Addressables.ResourceManager.ResourceProviders.OfType<BundledAssetProvider>().FirstOrDefault();
-            if (bundle != null && provider != null)
-            {
-                var bundles = new List<IResourceLocation> { bundle };
-                foreach (string dependency in dependencies)
-                {
-                    if (GameAssetBundle.Find(dependency) is { } location)
-                    {
-                        bundles.Add(location);
-                    }
-                }
-                var asset = new ResourceLocationBase(path, path, provider.ProviderId, typeof(T), bundles.ToArray());
-                return Addressables.ResourceManager.ProvideResource<T>(asset);
-            }
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 休息房资源加载失败 / rest room asset {path}: {e.Message}");
-        }
-        return default;
+        glowAsset = GameAssetBundle.Borrow<GameObject>("localpoolprefabs_assets_bench", "Assets/Sprites/Effects/Bench_Silk_Recharge/Silk_Recharge_glow.prefab");
+        soundAsset = GameAssetBundle.Borrow<AudioClip>("herosfxstatic_assets_all", "Assets/Audio/SFX/Heroes/Knight/focus_ready.wav");
     }
 
     /// <summary>加了一格丝：第一次时在主角脚下放出光效（位置照 Eva Heal：主角位置往下 0.367685），每次放一声音效（音高 0.9–1.1）。</summary>
@@ -89,29 +56,7 @@ internal sealed class SylphsongEffects : MonoBehaviour
 
     private void OnDestroy()
     {
-        SafeRelease(glowAsset);
-        SafeRelease(soundAsset);
-    }
-
-    private static void SafeRelease<T>(AsyncOperationHandle<T> handle)
-    {
-        if (!handle.IsValid())
-        {
-            return;
-        }
-        if (handle.IsDone)
-        {
-            Addressables.Release(handle);
-        }
-        else
-        {
-            handle.Completed += op =>
-            {
-                if (op.IsValid())
-                {
-                    Addressables.Release(op);
-                }
-            };
-        }
+        GameAssetBundle.SafeRelease(glowAsset);
+        GameAssetBundle.SafeRelease(soundAsset);
     }
 }

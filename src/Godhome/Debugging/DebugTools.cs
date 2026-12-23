@@ -2108,7 +2108,7 @@ internal sealed partial class DebugTools : MonoBehaviour
             SilkGate? gate = UnityEngine.Object.FindObjectsByType<SilkGate>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).FirstOrDefault(g => g.name == "Gate Hub→Atrium");
             if (gate != null)
             {
-                gate.Interact();
+                yield return Puppet.PressUp();
                 yield return WaitFor(() => Sanctum.Busy, 2f);
                 yield return WaitFor(() => !Sanctum.Busy, 6f);
                 yield return Wait(0.6f);
@@ -2151,10 +2151,10 @@ internal sealed partial class DebugTools : MonoBehaviour
             // 回大厅时的存档可能还在写：StartPantheon 会拒绝开始，等写完（和单个 Boss 自检一样）。
             yield return WaitFor(() => !SaveGuard.SaveQueueBusy(), 15f);
             Puppet.GamepadInUse = true;
-            door.Interact!.Interact();
+            yield return Puppet.PressUp();
             yield return WaitFor(() => LoomUI.Instance!.DoorChallenge != null && (!LoomUI.Instance.ChallengeNative || PantheonMenu.Selected >= 0), 6f);
             bool native = LoomUI.Instance!.ChallengeNative;
-            Check("面板打开 / panel opened", LoomUI.Instance.DoorChallenge != null, native ? $"原版界面 / native：{PantheonMenu.TitleText}" : "简易面板 / fallback");
+            Check("面板打开 / panel opened", LoomUI.Instance.DoorChallenge == door, native ? $"原版界面 / native：{PantheonMenu.TitleText}" : "简易面板 / fallback");
             yield return Wait(0.8f);
             yield return Shots.Capture(Path.Combine(shotDir, "10-panel.jpg"), junk);
             if (native)
@@ -2772,7 +2772,9 @@ internal sealed partial class DebugTools : MonoBehaviour
             {
                 PantheonDoor? back = Sanctum.FindDoor(p.Id);
                 float hx = HeroController.instance.transform.position.x;
-                Check("站回门前 / back at the door", back != null && Mathf.Abs(hx - (back.X - 3.6f * back.Size)) < 1.5f, back != null ? $"x={hx:0.0}，门 / door {back.X:0.0}" : "没有门 / no door");
+                float feet = HeroController.instance.GetComponent<Collider2D>().bounds.min.y;
+                Check("站回门前 / back at the door", back != null && Mathf.Abs(hx - (back.X - 3.6f * back.Size)) < 1.5f
+                    && Mathf.Abs(feet - back.Floor) < 0.2f, back != null ? $"({hx:0.0}, {feet:0.0})，door=({back.X:0.0}, {back.Floor:0.0})" : "没有门 / no door");
             }
             if (mc.State == LoomState.Lobby)
             {

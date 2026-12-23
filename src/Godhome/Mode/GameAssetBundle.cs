@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.AddressableAssets.ResourceLocators;
 using UnityEngine.ResourceManagement.ResourceLocations;
 using UnityEngine.ResourceManagement.ResourceProviders;
@@ -55,5 +56,54 @@ internal static class GameAssetBundle
             GodhomePlugin.Log.LogWarning($"[Godhome] 查找资源包失败 / bundle lookup failed for {group}: {e.Message}");
         }
         return null;
+    }
+
+    internal static AsyncOperationHandle<T> Borrow<T>(string group, string path, params string[] dependencies) where T : UnityEngine.Object
+    {
+        try
+        {
+            var bundle = GameAssetBundle.Find(group);
+            var provider = Addressables.ResourceManager.ResourceProviders.OfType<BundledAssetProvider>().FirstOrDefault();
+            if (bundle != null && provider != null)
+            {
+                var bundles = new List<IResourceLocation> { bundle };
+                foreach (string dependency in dependencies)
+                {
+                    if (GameAssetBundle.Find(dependency) is { } location)
+                    {
+                        bundles.Add(location);
+                    }
+                }
+                var asset = new ResourceLocationBase(path, path, provider.ProviderId, typeof(T), bundles.ToArray());
+                return Addressables.ResourceManager.ProvideResource<T>(asset);
+            }
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 游戏资源加载失败 / game asset {path}: {e.Message}");
+        }
+        return default;
+    }
+
+    internal static void SafeRelease<T>(AsyncOperationHandle<T> handle)
+    {
+        if (!handle.IsValid())
+        {
+            return;
+        }
+        if (handle.IsDone)
+        {
+            Addressables.Release(handle);
+        }
+        else
+        {
+            handle.Completed += op =>
+            {
+                if (op.IsValid())
+                {
+                    Addressables.Release(op);
+                }
+            };
+        }
     }
 }

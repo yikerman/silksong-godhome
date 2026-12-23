@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TeamCherry.NestedFadeGroup;
 using UnityEngine;
 using static Godhome.SanctumLayout;
 
@@ -97,25 +98,35 @@ internal sealed class PassageLight : MonoBehaviour
         Light(Put(t, atlas, "weaver_lift_glows_0001_1_top_arrow", x, f + 7.65f, 0.87f,
             0.92f, 0.92f, rot: up ? 0f : 180f), 0.61f, 0.93f, 1f);
         Light(Glow(t, x, f + 7.65f, 0.92f, 4.6f, 4.6f, Gold(1f)), 0.13f, 0.29f, 0.52f);
-    }
-
-    internal void Land(Vector3 at)
-    {
-        var halo = Glow(transform, at.x, at.y, -0.23f, 17f, 16f, Gold(0.73f));
-        if (halo != null)
+        for (int side = -1; side <= 1; side += 2)
         {
-            StartCoroutine(Afterglow(halo));
+            Light(Put(t, atlas, "weaver_lift_glows_0000_1_outer", x + side * 3.15f, f + 3.29f,
+                2.86f, 0.67f, 1.02f, Color.white, flip: side > 0), 0.12f, 0.24f, 0.63f);
         }
     }
 
-    private static System.Collections.IEnumerator Afterglow(SpriteRenderer halo)
+    internal void Bind(Transform runes, Transform ground, Transform plate)
     {
-        for (float t = 0f; t < 0.44f; t += Time.deltaTime)
+        foreach (var (sprite, _, _, full) in lights)
         {
-            halo.color = new Color(1f, 0.92f, 0.74f, Mathf.SmoothStep(0.73f, 0f, t / 0.44f));
-            yield return null;
+            Transform track = sprite.name switch
+            {
+                "weaver_lift_deatails_0001_1glow" => ground,
+                "weaver_lift_deatails_0000_1_lit" or "weaver_lift_glows_0002_1" => plate,
+                _ => runes,
+            };
+            sprite.transform.SetParent(track, true);
+            var color = sprite.color;
+            color.a = full;
+            if (track == runes)
+            {
+                color = new Color(1f, 0.91f, 0.73f, full);
+            }
+            sprite.color = color;
+            sprite.gameObject.AddComponent<NestedFadeGroupSpriteRenderer>();
         }
-        Destroy(halo.gameObject);
+        lights.Clear();
+        enabled = false;
     }
 
     private void Update()

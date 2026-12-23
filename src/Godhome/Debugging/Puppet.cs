@@ -9,7 +9,7 @@ namespace Godhome;
 /// <summary>
 /// [Godhome] 调试：替玩家按键（宣传片用，Debug.Promo）。在 InControl 每帧更新完一个动作之后，
 /// 把我们要按的值再提交一次（OneAxisInputControl.CommitWithValue），游戏读到的就和真的按了一样（WasPressed、IsPressed 都对）。
-/// Active 为 false 时什么都不做；只有宣传片导演会打开它。
+/// Active 为 false 时什么都不做。
 /// </summary>
 internal static class Puppet
 {
@@ -54,6 +54,24 @@ internal static class Puppet
             check(wrong == 0, $"{(pad ? "用手柄时指针藏着 / pointer hidden with a gamepad" : "用鼠标时指针露着 / pointer shown with a mouse")}：20 帧里 {wrong} 帧不对 / {wrong} of 20 frames wrong");
         }
         GamepadInUse = saved;
+    }
+
+    internal static IEnumerator PressUp()
+    {
+        bool before = Active;
+        var up = Actions?.Up;
+        bool heldBefore = IsHeld(up);
+        Active = true;
+        Hold(up, true);
+        try
+        {
+            yield return null;
+        }
+        finally
+        {
+            Hold(up, heldBefore);
+            Active = before;
+        }
     }
 
     internal static void Hold(PlayerAction? a, bool on)

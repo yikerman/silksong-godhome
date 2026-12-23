@@ -740,6 +740,11 @@ internal static class Sanctum
                 {
                     yield break;
                 }
+                yield return SanctumLift.Load(Mine);
+                if (!Mine())
+                {
+                    yield break;
+                }
                 // 雕像：把每尊（每个版本）的画雕成石像，黑幕下做完（第一次进大厅要几秒，之后有缓存）。
                 // 同一个 Boss 的其他形态用游戏的 tk2d 动作帧（另一个姿势）：先借动作帧包，雕完马上还。
                 yield return CarveAllRoutine(Mine);
@@ -849,8 +854,15 @@ internal static class Sanctum
         }
         void Lift(string up, string down, float x, float low, float high, bool right)
         {
-            Gate(up, Passage.Ascend, x, low, x, high, right);
-            Gate(down, Passage.Descend, x, high, x, low, right);
+            Section(up, () =>
+            {
+                var lower = new Vector2(x, low);
+                var upper = new Vector2(x, high);
+                var bottom = SilkGate.Make(artRoot, up, Passage.Ascend, lower, upper, right);
+                var top = SilkGate.Make(artRoot, down, Passage.Descend, upper, lower, right);
+                SanctumLift.Connect(bottom, top);
+                gates += 2;
+            });
         }
 
         float f = FloorY;
@@ -1060,7 +1072,7 @@ internal static class Sanctum
         tc.size = new Vector2(3.2f, 4f);
         var marker = new GameObject("Prompt Marker");
         marker.transform.SetParent(go.transform, false);
-        marker.transform.position = new Vector3(x, floor + 7.2f, 0f);
+        marker.transform.position = new Vector3(x, floor + 5.7f, 0f);
         StatueInteract si = trig.AddComponent<StatueInteract>();
         si.Statue = s;
         si.PromptMarker = marker.transform;
@@ -1076,7 +1088,7 @@ internal static class Sanctum
             hitGo.transform.position = new Vector3(x + SanctumLayout.LeverOffset, floor + 1.4f, 0f);
             BoxCollider2D hc = hitGo.AddComponent<BoxCollider2D>();
             hc.isTrigger = true;
-            hc.size = new Vector2(1.4f, 2.8f);
+            hc.size = new Vector2(SanctumLayout.LeverWidth, 2.8f);
             hitGo.AddComponent<StatueLever>().Statue = s;
         }
         s.Init();
@@ -1441,34 +1453,39 @@ internal static class Sanctum
         try
         {
             GodhomePlugin.Log.LogInfo($"[Godhome] 丝线传送 / silk travel: {gate.name} → ({gate.Target.x:0.0}, {gate.Target.y:0.0})");
+            if (gate.OtherEnd != null)
+            {
+                gate.OtherEnd.Deactivate(false);
+            }
+            if (gate.Driver != null)
+            {
+                if (gate.FaceRight)
+                {
+                    hero.FaceRight();
+                }
+                else
+                {
+                    hero.FaceLeft();
+                }
+                yield return SanctumLift.Ride(gate.Driver, Valid);
+                yield break;
+            }
+
             gate.Light.Charging = true;
             SanctumAudio.PlayGate(hero.transform.position, gate.IsLift);
-            yield return WaitUnpaused(gate.IsLift ? 0.48f : 0.16f, Valid);
+            yield return WaitUnpaused(0.16f, Valid);
             if (!Valid())
             {
                 yield break;
             }
-            if (gate.IsLift)
-            {
-                yield return RideLift(gate, hero, Valid);
-            }
-            else
-            {
-                covered = true;
-                LoomUI.Instance?.FadeCover(1f, 0.32f);
-                yield return WaitUnpaused(0.36f, Valid);
-            }
+            covered = true;
+            LoomUI.Instance?.FadeCover(1f, 0.32f);
+            yield return WaitUnpaused(0.36f, Valid);
             if (!Valid())
             {
-                GodhomePlugin.Log.LogInfo("[Godhome] 丝线传送取消 / silk travel cancelled");
                 yield break;
             }
             StandAt(hero, gate.Target.x, gate.Target.y);
-            if (gate.IsLift)
-            {
-                gate.Light.Land(hero.transform.position);
-                SanctumAudio.PlayGate(hero.transform.position, isLift: true, landing: true);
-            }
             if ((gate.Target.x < HallLeft || gate.Target.x > HallRight) && ModeController.Instance is { } mc)
             {
                 mc.WorkshopBindings = Binding.None;
@@ -1482,24 +1499,14 @@ internal static class Sanctum
             {
                 hero.FaceLeft();
             }
-            if (gate.IsLift)
-            {
-                // PositionToHero 要等下个固定帧。像 WeaverLift 那样让镜头目标和本帧落点同步。
-                CameraController camera = GameCameras.instance.cameraController;
-                camera.camTarget.PositionToStart();
-                camera.SnapToY(gate.Target.y + CamAbove);
-            }
             yield return WaitUnpaused(1f, () => Valid() && CameraController.IsPositioningCamera);
             if (!Valid())
             {
                 yield break;
             }
-            if (covered)
-            {
-                LoomUI.Instance?.FadeCover(0f, 0.4f);
-                covered = false;
-                yield return WaitUnpaused(0.27f, Valid);
-            }
+            LoomUI.Instance?.FadeCover(0f, 0.4f);
+            covered = false;
+            yield return WaitUnpaused(0.27f, Valid);
         }
         finally
         {
@@ -1516,72 +1523,10 @@ internal static class Sanctum
             {
                 gate.Light.Charging = false;
                 gate.Release();
-            }
-        }
-    }
-
-    // 原生 WeaverLift 在井道中用一束光代替角色。圣所上下层之间是实心楼板，
-    // 只移动光束和镜头，角色仍由 StandAt 一次放在目标层，避免中途触发碰撞和交互。
-    private static IEnumerator RideLift(SilkGate gate, HeroController hero, Func<bool> valid)
-    {
-        var cc = GameCameras.instance.cameraController;
-        Vector3 start = hero.transform.position;
-        Vector3 end = new(gate.Target.x, start.y + gate.Target.y - gate.transform.position.y, start.z);
-        Vector3 camera = cc.transform.position;
-        var mode = cc.mode;
-        float endX = Mathf.Clamp(end.x + (gate.FaceRight ? 1f : -1f), cc.CurrentLockArea.cameraXMin, cc.CurrentLockArea.cameraXMax);
-        var traveller = new GameObject("Lift Light");
-        traveller.transform.SetParent(gate.transform, false);
-        traveller.transform.position = start;
-        var frames = new Sprite?[3];
-        for (int i = 0; i < frames.Length; i++)
-        {
-            frames[i] = SanctumArt.Get("weave", $"weaver_lift_travel{i:0000}");
-        }
-        var beam = SanctumLayout.Put(traveller.transform, "weave", "weaver_lift_travel0000", start.x, start.y,
-            -0.29f, 1.15f, 1.25f);
-        var flare = SanctumLayout.Glow(traveller.transform, start.x, start.y, -0.32f, 22f, 23f, SanctumLayout.Gold(0.47f));
-        MeshRenderer body = hero.GetComponent<MeshRenderer>();
-        bool hide = body != null && body.enabled && beam != null;
-        try
-        {
-            cc.SetMode(CameraController.CameraMode.FROZEN);
-            if (hide)
-            {
-                body!.enabled = false;
-            }
-            const float duration = 0.4f;
-            for (float elapsed = 0f; valid(); elapsed += Time.deltaTime)
-            {
-                float u = Mathf.SmoothStep(0f, 1f, elapsed / duration);
-                traveller.transform.position = Vector3.Lerp(start, end, u);
-                cc.SnapToY(Mathf.Lerp(camera.y, gate.Target.y + CamAbove, u));
-                cc.transform.position = new Vector3(Mathf.Lerp(camera.x, endX, u), cc.transform.position.y, camera.z);
-                if (beam != null)
+                if (gate.OtherEnd != null && gate.OtherEnd.isActiveAndEnabled)
                 {
-                    beam.sprite = frames[(int)(elapsed * 18f) % frames.Length] ?? frames[0];
+                    gate.OtherEnd.StartCoroutine(gate.OtherEnd.Rearm());
                 }
-                if (flare != null)
-                {
-                    flare.color = new Color(1f, 0.93f, 0.74f, 0.34f + 0.38f * Mathf.Abs(2f * u - 1f));
-                }
-                if (elapsed >= duration)
-                {
-                    break;
-                }
-                yield return null;
-            }
-        }
-        finally
-        {
-            Object.Destroy(traveller);
-            if (hide && body != null)
-            {
-                body.enabled = true;
-            }
-            if (cc != null && cc.mode == CameraController.CameraMode.FROZEN)
-            {
-                cc.SetMode(mode);
             }
         }
     }
@@ -1610,6 +1555,7 @@ internal static class Sanctum
     internal static void Forget()
     {
         ResetState();
+        SanctumLift.Release();
         AtriumLayout.ReleaseSetting();
         LobbySceneRef = default;
     }
@@ -1733,6 +1679,8 @@ internal sealed class SilkGate : InteractableBase
     internal bool IsLift => Way is Passage.Ascend or Passage.Descend;
     internal float Opening => IsLift ? 4.4f : 4.7f;
     internal PassageLight Light { get; private set; } = null!;
+    internal WeaverLift? Driver;
+    internal SilkGate? OtherEnd;
 
     public override string InteractLabelDisplay => Way switch
     {
@@ -1742,7 +1690,7 @@ internal sealed class SilkGate : InteractableBase
         _ => base.InteractLabelDisplay,
     };
 
-    internal static void Make(Transform parent, string name, Passage way, Vector2 at, Vector2 target, bool right)
+    internal static SilkGate Make(Transform parent, string name, Passage way, Vector2 at, Vector2 target, bool right)
     {
         var go = new GameObject(name) { layer = Sanctum.InteractLayer };
         go.transform.SetParent(parent, false);
@@ -1766,6 +1714,7 @@ internal sealed class SilkGate : InteractableBase
             _ => PromptLabels.Enter,
         };
         gate.Light = PassageLight.Install(gate);
+        return gate;
     }
 
     public override void CanInteract() => Light.Focus(true);
@@ -1782,6 +1731,16 @@ internal sealed class SilkGate : InteractableBase
         // 记下收走控制后的 ControlVersion：途中别处（死亡、转场）再收走过控制，EnableInteraction 就不交还（游戏自己的规则）。
         RecordControlVersion();
         mc.StartCoroutine(Sanctum.SilkTravel(this));
+    }
+
+    internal IEnumerator Rearm()
+    {
+        var actions = InputHandler.Instance.inputActions;
+        while (actions.Up.IsPressed || actions.Down.IsPressed)
+        {
+            yield return null;
+        }
+        Activate();
     }
 
     internal void Release() => EnableInteraction();

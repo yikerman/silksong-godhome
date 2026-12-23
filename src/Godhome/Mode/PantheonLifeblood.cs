@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.SceneManagement;
 
@@ -135,7 +134,7 @@ internal sealed class PantheonLifeblood : MonoBehaviour, IHitResponder
             .FirstOrDefault(s => s.name == "Health Scuttler" && !s.gameObject.scene.IsValid())?.gameObject : null;
         if (seed == null)
         {
-            flyerAsset = SylphsongEffects.Borrow<GameObject>(Pool, "Assets/Prefabs/Items/Health Flyer.prefab", FlyerAssets);
+            flyerAsset = GameAssetBundle.Borrow<GameObject>(Pool, "Assets/Prefabs/Items/Health Flyer.prefab", FlyerAssets);
             if (flyerAsset.IsValid())
             {
                 yield return flyerAsset;
@@ -163,7 +162,7 @@ internal sealed class PantheonLifeblood : MonoBehaviour, IHitResponder
             GodhomePlugin.Log.LogWarning($"[Godhome] 找不到长椅 / no bench for lifeblood cocoon in {gameObject.scene.name}");
             yield break;
         }
-        globAsset = SylphsongEffects.Borrow<GameObject>(Pool, "Assets/Prefabs/Items/Blue Glob.prefab", LifebloodArt);
+        globAsset = GameAssetBundle.Borrow<GameObject>(Pool, "Assets/Prefabs/Items/Blue Glob.prefab", LifebloodArt);
         if (!globAsset.IsValid())
         {
             GodhomePlugin.Log.LogWarning("[Godhome] 休息房蓝果无法加载 / no Blue Glob asset location");
@@ -245,29 +244,7 @@ internal sealed class PantheonLifeblood : MonoBehaviour, IHitResponder
 
     private void OnDestroy()
     {
-        SafeRelease(flyerAsset);
-        SafeRelease(globAsset);
-    }
-
-    private static void SafeRelease<T>(AsyncOperationHandle<T> handle)
-    {
-        if (!handle.IsValid())
-        {
-            return;
-        }
-        if (handle.IsDone)
-        {
-            Addressables.Release(handle);
-        }
-        else
-        {
-            handle.Completed += op =>
-            {
-                if (op.IsValid())
-                {
-                    Addressables.Release(op);
-                }
-            };
-        }
+        GameAssetBundle.SafeRelease(flyerAsset);
+        GameAssetBundle.SafeRelease(globAsset);
     }
 }

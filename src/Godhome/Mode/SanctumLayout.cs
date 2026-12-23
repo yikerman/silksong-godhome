@@ -340,21 +340,20 @@ internal static class SanctumLayout
 
     // ───────────────────────────── 雕像 ─────────────────────────────
 
-    // 石像的大小：最高 FigureHeight、最宽 FigureWidth（大黄蜂约 2.4 高，前作的神居雕像也是两三倍高）。
-    private const float FigureHeight = 5.2f;
-    private const float FigureWidth = 5.4f;
-    private const float PairWidth = 6.0f;
+    private const float FigureHeight = 7.25f;
+    private const float FigureWidth = Sanctum.Spacing - 1.25f;
+    internal const float LeverWidth = 1.4f;
 
     /// <summary>换像时石像沉下去多深（沉到底座和地面后面，同时淡出）。</summary>
     private const float SinkDepth = 3f;
 
     private static readonly Color StatueAura = new(0.56f, 0.77f, 1f, 0.19f);
-    private static readonly Color StoneTint = new(0.86f, 0.87f, 0.92f, 1f);
+    private static readonly Color StoneTint = new(0.95f, 0.96f, 1f, 1f);
 
     internal static void DressStatue(Statue s, Transform t, float x, float fy)
     {
         PutBottom(t, "weave", "weaver_shrine_statues_0001_1", x, fy, 0.85f, 0.56f, 0f, new Color(0.56f, 0.55f, 0.61f));
-        s.FigureBase = fy + 1.3f;
+        s.FigureBase = fy + 1.12f;
         // 石像身后一团很淡的银光（不再是转动的光轮：石像不发光，是被照亮的）。
         s.Aura = Put(t, "core_glows", "white_light", x, fy + 3.9f, 1.3f, 1.05f, 1.15f, StatueAura);
         Pulse(s.Aura, 6f, 0.8f, 1f, 0f, x * 0.013f);
@@ -487,14 +486,19 @@ internal static class SanctumLayout
             Sprite? shown = s.Figure.sprite;
             if (shown != null)
             {
-                Vector2 size = shown.bounds.size;
-                // 双生的石像（两尊一前一后）可以宽一些，但别盖到右边的拉杆。
-                float maxW = shown.name.StartsWith("Statue pair:", System.StringComparison.Ordinal) ? PairWidth : FigureWidth;
-                float scale = Mathf.Min(FigureHeight / Mathf.Max(0.01f, size.y), maxW / Mathf.Max(0.01f, size.x));
+                Bounds b = shown.bounds;
+                float scale = StatueSizing.Scale(b.size.x, b.size.y, FigureWidth, FigureHeight);
+                // 宽像给右侧拉杆的碰撞框让位。无拉杆和窄像都保持居中。
+                float inset = s.Def.Variants.Count > 1
+                    ? Mathf.Max(0f, b.extents.x * scale + LeverWidth / 2f - LeverOffset) : 0f;
                 ft.localScale = new Vector3(scale, scale, 1f);
-                float bottom = shown.bounds.min.y * scale;
-                float cx = shown.bounds.center.x * scale;
-                ft.position = new Vector3(s.X - cx, s.FigureBase - bottom + 0.02f, 1.0f);
+                ft.position = new Vector3(s.X - b.center.x * scale - inset, s.FigureBase - b.min.y * scale, 1f);
+                float top = s.FigureBase + b.size.y * scale;
+                s.Interact!.PromptMarker.position = new Vector3(s.X, Mathf.Max(s.Floor + 5.7f, top + 1.42f), 0f);
+                if (s.Aura != null)
+                {
+                    s.Aura.transform.position = new Vector3(s.X - inset, (top + s.FigureBase) / 2f, 1.3f);
+                }
             }
             // 石像本色是暖灰的石头；黑线版是暗紫的黑石。没雕成时退回：立绘褪成银白，没有立绘是暗色剪影。
             s.Figure.color = stone != null

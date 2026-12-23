@@ -724,8 +724,7 @@ internal static class Hk1Hall
     ///
     /// 材质：前作雕像用会受光的 Sprites-Diffuse（靠光柱和点光照亮，深色石料就是按它调的）；这个展示物体里没有画时，
     /// 备用形态沿用主形态的材质。有的雕像上 SpriteFadeMaterial 会在 Start 里把子精灵的材质换掉，由 Hk1StatueFit 盯着换回来。
-    /// 大小按 Boss 真实大小、所有雕像同一个比例（实测清单第 5 条）；宽度上限是展位间距减 2（两边各留 1），
-    /// 到 0.10.7 是按左右邻居的间距 5–12，现在间距统一，宽的 Boss 会比以前压得多一些。
+    /// 与圣所共用尺寸曲线，展位上限由手办屋的柱距和层高决定。
     /// </summary>
     private static SpriteRenderer? Dress(GameObject? display, SpriteRenderer plinth, Vector3 top, Material? mainMaterial = null)
     {
@@ -954,7 +953,7 @@ internal static class Hk1Hall
 
 /// <summary>
 /// 石像摆放：底边中点对齐底座顶面，锚点使用各自展示物体的本地坐标；
-/// 大小是 Boss 的真实大小（所有雕像同一个比例），超过高度、宽度上限的压下来。
+/// 宽高沿用立绘或动作帧的世界尺寸，接近展位边界时等比缩小。
 /// </summary>
 internal sealed class Hk1StatueFit : MonoBehaviour
 {
@@ -991,8 +990,7 @@ internal sealed class Hk1StatueFit : MonoBehaviour
         Transform? p = t.parent;
         Vector3 ps = p != null ? p.lossyScale : Vector3.one;
         Bounds b = r.sprite.bounds;
-        float h = Mathf.Max(0.01f, b.size.y), w = Mathf.Max(0.01f, b.size.x);
-        float s = Mathf.Min(1f, Mathf.Min(MaxHeight / h, MaxWidth / w));
+        float s = StatueSizing.Scale(b.size.x, b.size.y, MaxWidth, MaxHeight);
         // 世界缩放 = s；本地缩放要除掉父物体的缩放（前作的画可能是翻过来的：保留符号）。
         t.localScale = new Vector3(s / Mathf.Max(0.0001f, Mathf.Abs(ps.x)) * Mathf.Sign(ps.x == 0 ? 1 : ps.x), s / Mathf.Max(0.0001f, Mathf.Abs(ps.y)), 1f);
         t.localRotation = Quaternion.identity;

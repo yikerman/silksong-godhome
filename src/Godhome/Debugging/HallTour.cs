@@ -91,15 +91,36 @@ internal static class HallTour
                 yield break;
             }
             Vector3 gp = gate.transform.position;
-            Sanctum.StandAt(hero, gp.x, gp.y);
-            yield return new WaitForSecondsRealtime(0.8f);
-            gate.Interact();
-            yield return new WaitForSecondsRealtime(0.25f);
-            float mid = LoomUI.Instance != null ? LoomUI.Instance.CoverAlpha : -1f;
-            yield return new WaitForSecondsRealtime(1.6f);
+            float side = gate.Way == Passage.Descend ? 1f : -1f;
+            Sanctum.StandAt(hero, gp.x + side * 2f, gp.y);
+            float until = Time.unscaledTime + 4f;
+            do
+            {
+                yield return null;
+            } while (Same() && Time.unscaledTime < until && (!InteractManager.IsPromptVisible || CameraController.IsPositioningCamera));
+            if (!Same() || gate == null || !InteractManager.IsPromptVisible)
+            {
+                Check(false, $"没有交互提示 / no prompt: {gateName}");
+                yield break;
+            }
+            yield return Puppet.PressUp();
+            until = Time.unscaledTime + 9f;
+            bool moved = false;
+            do
+            {
+                yield return null;
+                moved |= Sanctum.Busy;
+            } while (Same() && Time.unscaledTime < until && (!moved || Sanctum.Busy || LoomUI.Instance?.CoverAlpha > 0.01f));
+            if (!Same() || gate == null || hero == null)
+            {
+                yield break;
+            }
             Vector3 p = hero.transform.position;
-            Check(Mathf.Abs(p.x - expect.x) < 1.5f && p.y - expect.y > -0.3f && p.y - expect.y < 2.5f && !Sanctum.Busy && !hero.controlReqlinquished,
-                $"{gateName} 传送 / travel → ({p.x:0.0}, {p.y:0.0})，预期 / expected ({expect.x:0.0}, {expect.y:0.0})；途中黑幕 / cover mid-way {mid:0.00}；能操作 / control {(!hero.controlReqlinquished)}");
+            float feet = hero.GetComponent<Collider2D>().bounds.min.y;
+            Check(moved && Mathf.Abs(p.x - expect.x) < 0.5f && Mathf.Abs(feet - expect.y) < 0.15f
+                && !Sanctum.Busy && !hero.controlReqlinquished && hero.acceptingInput && hero.GetComponent<MeshRenderer>().enabled
+                && cc != null && Mathf.Abs(cc.transform.position.y - expect.y - Sanctum.CamAbove) < 0.5f,
+                $"{gateName} → ({p.x:0.0}, {feet:0.0})，预期 / expected ({expect.x:0.0}, {expect.y:0.0})，{Where()}");
             yield return Shot(name);
         }
 
@@ -148,9 +169,14 @@ internal static class HallTour
                 yield return null;
             }
             Check(SanctumAudio.LeverClip != null, $"拉杆原版音效借到了 / lever sound loaded: {SanctumAudio.Note}");
-            foreach (SilkGate g in UnityEngine.Object.FindObjectsByType<SilkGate>(FindObjectsSortMode.None).Where(g => g != null && g.name.StartsWith("Gate ", StringComparison.Ordinal)))
+            var gates = UnityEngine.Object.FindObjectsByType<SilkGate>(FindObjectsSortMode.None);
+            Check(gates.Length == 17, $"升降台和丝门 / lifts and gates: {gates.Length}");
+            foreach (SilkGate g in gates)
             {
-                Check(g.InteractLabel == InteractableBase.PromptLabels.Enter, $"丝门提示是“进入” / gate prompt is Enter: {g.name} = {g.InteractLabel}");
+                var box = g.GetComponent<BoxCollider2D>();
+                Check(box.isTrigger && Mathf.Abs(box.bounds.min.y - g.transform.position.y) < 0.02f && box.size.x >= 4f
+                    && (!g.IsLift || g.Driver != null && g.OtherEnd?.OtherEnd == g),
+                    $"门槛与升降 / threshold and lift: {g.name} {box.size}");
             }
             Log("界面结构 / UI dump: " + UiDump.Write(Path.Combine(dir, "ui-dump.txt")));
             if (!Sanctum.Built || Sanctum.Statues.Count == 0)
@@ -207,8 +233,10 @@ internal static class HallTour
             RaycastHit2D gapHit = Physics2D.Raycast(new Vector2(Sanctum.HallRight - 3f, f + 1f), Vector2.up, 30f, 1 << 8);
             Check(gapHit.collider != null && Mathf.Abs(gapHit.point.y - (u - Sanctum.SlabThick)) < 0.25f,
                 $"右端没有台阶缺口 / no stair gap at the right end: 往上碰到 / hit {(gapHit.collider != null ? gapHit.collider.name : "-")} y={gapHit.point.y:0.0}（楼板底 / slab bottom {u - Sanctum.SlabThick:0.0}）");
-            // 3. 升降：下层 → 上层
-            yield return Travel("Lift Up", new Vector2(Sanctum.HallLeft + Sanctum.LiftOffset + Sanctum.LandingOffset, u), "lift-up");
+            // 3. 升降：两端都从亮纹边缘按交互键。
+            yield return Travel("East Lift Up", new Vector2(Sanctum.HallRight - Sanctum.LiftOffset, u), "east-up");
+            yield return Travel("East Lift Down", new Vector2(Sanctum.HallRight - Sanctum.LiftOffset, f), "east-down");
+            yield return Travel("Lift Up", new Vector2(Sanctum.HallLeft + Sanctum.LiftOffset, u), "lift-up");
             foreach (int i in new[] { 0, upper.Count / 2, upper.Count - 1 }.Distinct())
             {
                 if (i >= 0 && i < upper.Count)
@@ -313,7 +341,7 @@ internal static class HallTour
             }
             // 5. 升降：上层 → 下层
             yield return Stand(Sanctum.HallLeft + Sanctum.LiftOffset + 4f, u, "upper-near-lift");
-            yield return Travel("Lift Down", new Vector2(Sanctum.HallLeft + Sanctum.LiftOffset + Sanctum.LandingOffset, f), "lift-down");
+            yield return Travel("Lift Down", new Vector2(Sanctum.HallLeft + Sanctum.LiftOffset, f), "lift-down");
 
             // 6. 回程门：每尊雕像、每扇万神殿的门前各一个（打完从 door_dreamReturn 回来，游戏按 bossReturnEntryGate 找它）。
             //    门名能被游戏找到（登记在 TransitionPoint.TransitionPoints）、是门型、不能交互、在雕像左边 2 格 / 门左边。

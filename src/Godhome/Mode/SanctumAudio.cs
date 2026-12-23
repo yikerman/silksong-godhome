@@ -57,9 +57,9 @@ internal static class SanctumAudio
         const string bank = "sfxstatic_assets_areaweaver";
         if (!door.IsValid())
         {
-            door = SylphsongEffects.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_auto_slide_gate_open_start_on_flash.wav");
-            lift = SylphsongEffects.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_lift_off_2d.wav");
-            arrive = SylphsongEffects.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_lift_arrive_2d.wav");
+            door = GameAssetBundle.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_auto_slide_gate_open_start_on_flash.wav");
+            lift = GameAssetBundle.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_lift_off_2d.wav");
+            arrive = GameAssetBundle.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_lift_arrive_2d.wav");
         }
         int gen = generation;
         float t0 = Time.realtimeSinceStartup;
