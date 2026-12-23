@@ -571,9 +571,9 @@ internal sealed partial class ModeController : MonoBehaviour
             OnLoomKey();
         }
 
-        // 万神殿用时：只数战斗这几段没暂停的时间（暂停时上面已经返回了），休息点不算。
+        // 判胜后停表，缚丝和退场演出不影响连战纪录。
         // 时钟一帧跳一大截时只算 ClockJumpCap（0.10.9：以前整段都算进去，加载时切窗口一次就多出一两分钟，进了最佳纪录）。
-        if (Run != null && State is LoomState.ToFight or LoomState.Fight or LoomState.Won)
+        if (Run != null && State is LoomState.ToFight or LoomState.Fight)
         {
             Run.Advance(SteadyDelta);
         }
@@ -806,7 +806,23 @@ internal sealed partial class ModeController : MonoBehaviour
     {
         if (State == LoomState.Won)
         {
-            FinishWon();
+            StartCoroutine(FinishAfterBind(fightSerial));
+        }
+    }
+
+    private IEnumerator FinishAfterBind(int serial)
+    {
+        // 缚丝先耗丝后回血。已经起手时，等本次结算后再读取要带去下一场的血量。
+        float until = Time.time + 1.5f;
+        while (State == LoomState.Won && fightSerial == serial)
+        {
+            var hero = HeroController.SilentInstance;
+            if (hero == null || !hero.cState.isBinding || Time.time >= until)
+            {
+                FinishWon();
+                yield break;
+            }
+            yield return null;
         }
     }
 

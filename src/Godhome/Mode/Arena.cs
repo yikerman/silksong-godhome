@@ -28,8 +28,8 @@ internal static class Arena
     /// <summary>回程门：GameManager.EnterHero 把它换成 playerData.bossReturnEntryGate（GameManager.cs:3313）。</summary>
     internal const string ReturnGate = "door_dreamReturn";
 
-    /// <summary>Boss 都倒下后等多久回程（BossSceneController.bossesDeadWaitTime）。要短：倒下后的剧情、对话来不及开始就离开。</summary>
-    internal const float BossesDeadWait = 1.5f;
+    /// <summary>判胜后让倒地演出和缚丝播完。由 BossSceneController 按游戏时间等待。</summary>
+    internal const float BossesDeadWait = 3f;
 
     /// <summary>附加场景 Boss：人进场后最多等多久 Boss 场景加载（建好场地控制器）。</summary>
     private const float ControllerWait = 12f;

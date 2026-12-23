@@ -27,7 +27,7 @@ internal sealed class PantheonRun
     /// <summary>正在打（或者刚打完）的是第几个（从 0 数）。</summary>
     internal int Index { get; set; }
 
-    /// <summary>用时：只数战斗中（进场、战斗、判赢后那一小段）没暂停的时间，休息点不算。</summary>
+    /// <summary>只计进场和交战用时，不计暂停、战后停留和休息点。</summary>
     internal float Elapsed => (float)elapsed;
 
     // 逐帧用 float 累加，半小时的连战在 60 和 120 帧下能相差近 4 秒。
