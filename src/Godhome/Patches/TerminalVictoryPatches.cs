@@ -5,7 +5,7 @@ using HarmonyLib;
 namespace Godhome;
 
 /// <summary>
-/// 普通战斗在白幕播放期间照常受伤。提交胜利、开始换场以后，旧场地不能再伤害下一场的角色。
+/// 普通战斗在白幕播放期间照常受伤。提交胜利或重试、开始换场以后，旧场地不能再伤害下一场的角色。
 /// 截断原版结局的终点保留原有的普通伤害保护。不写入无敌标记。
 /// </summary>
 internal static class VictoryProtection
@@ -18,7 +18,7 @@ internal static class VictoryProtection
             return false;
         }
         bool terminal = !special && mode.State == LoomState.Won && mode.CurrentBoss != null && mode.CurrentBoss.Arena.End.Any(e => e.Terminal);
-        if (!mode.InVictoryTransition && !terminal)
+        if (!mode.LeavingArena && !terminal)
         {
             return false;
         }

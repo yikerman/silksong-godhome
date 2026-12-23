@@ -41,6 +41,31 @@ internal sealed class PantheonRun
     /// <summary>用过调试辅助（自检、秒杀键、调试无敌）：不记录完成情况。</summary>
     internal bool Assisted { get; set; }
 
+    internal bool Practice { get; private set; }
+    internal bool Ranked => !Practice && !Assisted;
+
+    internal PantheonEntry? Entry { get; private set; }
+
+    internal void CaptureEntry(GameManager gm)
+    {
+        Entry = null;
+        try
+        {
+            Entry = new PantheonEntry(gm);
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 无法记录本战配装，禁用本战重试 / cannot capture retry loadout: {e}");
+        }
+    }
+
+    internal void Retry(GameManager gm)
+    {
+        Practice = true;
+        Entry!.Restore(gm, this);
+        Entry = null;
+    }
+
     /// <summary>完成情况已经记过了（最后一场判胜后退出到标题时先记，见 ModeController.OnReturningToTitle）。</summary>
     internal bool ClearCommitted { get; set; }
 
@@ -86,6 +111,7 @@ internal sealed class PantheonResult
     internal bool Damaged;
     internal float Seconds;
     internal bool Assisted;
+    internal bool Practice;
 
     /// <summary>这一次的第三种束缚是工具还是纹章（套上时定的；结算时束缚已解开，不能再看 Bindings.ThirdMode）。</summary>
     internal ThirdBindingMode ThirdMode;

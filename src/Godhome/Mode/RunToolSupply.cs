@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Godhome;
 
@@ -14,13 +15,13 @@ internal sealed class RunToolSupply
 {
     private readonly Dictionary<string, int> amounts = new();
 
-    /// <summary>拿的是对象本身（和 RunGear.Take 一样：拷回快照时游戏数据里换成新对象，这个旧对象不会被改）。</summary>
-    private readonly ToolItemLiquidsData liquids;
+    // 药液的 Data 是值类型。只保存值，避免本战消耗或临时用量层修改重试记录。
+    private readonly KeyValuePair<string, ToolItemLiquidsData.Data>[] liquids;
 
     /// <summary>记下现在（这一场打完时）每个已解锁工具的剩余次数和药液数据。要在拷回快照之前建。</summary>
     internal RunToolSupply(PlayerData pd)
     {
-        liquids = pd.ToolLiquids;
+        liquids = (pd.ToolLiquidsOverride ?? pd.ToolLiquids).Enumerate().ToArray();
         foreach (var entry in pd.Tools.Enumerate())
         {
             if (entry.Value.IsUnlocked)
@@ -81,7 +82,20 @@ internal sealed class RunToolSupply
                 pd.SetToolData(entry.Key, data);
             }
         }
-        pd.ToolLiquids = liquids;
+        // ToolItemStatesLiquid 在忆境里读写 Override，离开忆境时这层会被丢弃。
+        var restored = new ToolItemLiquidsData();
+        foreach (var entry in liquids)
+        {
+            restored.SetData(entry.Key, entry.Value);
+        }
+        if (writeBase || pd.ToolLiquidsOverride == null)
+        {
+            pd.ToolLiquids = restored;
+        }
+        else
+        {
+            pd.ToolLiquidsOverride = restored;
+        }
     }
 
     /// <summary>

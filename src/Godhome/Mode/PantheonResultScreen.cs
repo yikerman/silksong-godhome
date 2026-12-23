@@ -168,6 +168,10 @@ internal static class PantheonResultScreen
             Binding.All => L.Get("PAN_RESULT_ALL"),
             _ => L.F("PAN_RESULT_COUNT", r.BindingCount, slots.Length),
         };
+        if (r.Practice)
+        {
+            return text + "   ·   " + L.Get("PAN_PRACTICE");
+        }
         return r.Assisted ? text + "   ·   " + L.Get("PAN_RESULT_ASSISTED") : text;
     }
 

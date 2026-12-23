@@ -467,7 +467,7 @@ internal static class GodhomeMusic
             string scene = SceneName();
             string what = raw.name + (resolved != raw ? $" → {(resolved != null ? resolved.name : "null")}" : "");
             bool carry = Continuing(am);
-            if (carry && (won || !InFightScene(scene) || ModeController.Instance?.InVictoryTransition == true))
+            if (carry && (won || !InFightScene(scene) || ModeController.Instance?.LeavingArena == true))
             {
                 // 退场时的停乐和旧场景迟到的换曲都不能打断当前曲。
                 return false;

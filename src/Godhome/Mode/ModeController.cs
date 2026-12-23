@@ -42,7 +42,7 @@ internal enum FightResult
 /// 场景切换都用游戏自己的 BeginSceneTransition：进场以场地的 door_dreamEnter 为入口，回程以 door_dreamReturn 为入口
 /// （见 Arena 和 docs/arena.md）。
 /// </summary>
-internal sealed class ModeController : MonoBehaviour
+internal sealed partial class ModeController : MonoBehaviour
 {
     /// <summary>
     /// 赢了以后由场地控制器（BossSceneController）等 Arena.BossesDeadWait 秒再回程（OnBossSceneComplete）。
@@ -193,9 +193,9 @@ internal sealed class ModeController : MonoBehaviour
     /// </summary>
     private void OnUnitySceneUnloaded(Scene scene)
     {
-        if (scene.handle == victoryExitScene)
+        if (scene.handle == outgoingScene)
         {
-            victoryExitScene = 0;
+            outgoingScene = 0;
         }
         try
         {
@@ -664,10 +664,10 @@ internal sealed class ModeController : MonoBehaviour
 
     private bool waitingForHazard;
 
-    // 只在白幕放完、准备提交本场结果时记录旧场景。BeginBoss 会提前换掉 CurrentBoss 和场次号，
+    // 判胜退场或从暂停菜单离场时记住旧场景。BeginBoss 会提前换掉 CurrentBoss 和场次号，
     // 同名的下一场也必须能正常进场、受伤，所以只认旧场景的句柄。
-    private int victoryExitScene;
-    internal bool InVictoryTransition => victoryExitScene != 0 && SceneManager.GetActiveScene().handle == victoryExitScene;
+    private int outgoingScene;
+    internal bool LeavingArena => outgoingScene != 0 && SceneManager.GetActiveScene().handle == outgoingScene;
 
     /// <summary>当前等待（退场动画或随后的危险复活）的起点，暂停和时钟跳变不计。</summary>
     private float wonLeavingAt;
@@ -716,7 +716,7 @@ internal sealed class ModeController : MonoBehaviour
     internal void OnReturningToTitle()
     {
         if (State != LoomState.Won || fightAssisted || CurrentBoss == null
-            || (Run != null ? !Run.IsLast || Run.Assisted || Run.ClearCommitted : singleWinCommitted))
+            || (Run != null ? !Run.IsLast || !Run.Ranked || Run.ClearCommitted : singleWinCommitted))
         {
             return;
         }
@@ -738,7 +738,7 @@ internal sealed class ModeController : MonoBehaviour
     /// <summary>记一次万神殿完成。只记一次：退出到标题没退成、接着走完离场的，不重复记。</summary>
     private void CommitRunClear(PantheonRun run)
     {
-        if (run.Assisted || run.ClearCommitted)
+        if (!run.Ranked || run.ClearCommitted)
         {
             return;
         }
@@ -770,7 +770,7 @@ internal sealed class ModeController : MonoBehaviour
             GodhomePlugin.Log.LogWarning("[Godhome] 危险复活超时，继续胜利转场 / hazard respawn timed out, continuing after victory");
         }
         waitingForHazard = false;
-        victoryExitScene = SceneManager.GetActiveScene().handle;
+        outgoingScene = SceneManager.GetActiveScene().handle;
         if (Run != null)
         {
             ContinueRun(null);
@@ -1197,7 +1197,8 @@ internal sealed class ModeController : MonoBehaviour
         Heal();
         // 战斗里用掉的裂痕面具、储备缚丝跟着快照回来了，图标也要跟上（0.24.2）。
         RunToolSupply.RefreshPassiveHud();
-        ClearMaggots("arrived / 到达大厅");
+        // 药量已回到开战前，不能再带着战斗中喝下的秘酿等效果去下一场。
+        HeroController.instance.ClearEffects();
         heroRecovery.ArmLobby(GameManager.instance, fightSerial);
         // 兜底：战斗中放弃、Boss 演出收着 HUD 时被改道回来、判胜后死了，到了大厅 HUD 还收着就叫回来（大厅里没有该藏 HUD 的演出）。
         // 放在回满血之后：RestoreHud 见没血就当人在死，不叫。
@@ -1916,6 +1917,7 @@ internal sealed class ModeController : MonoBehaviour
             Damaged = run.Damaged,
             Seconds = run.Elapsed,
             Assisted = run.Assisted,
+            Practice = run.Practice,
             ThirdMode = Bindings.ThirdMode,
             CrestId = run.FightCrestId ?? PlayerData.instance?.CurrentCrestID,
         };
@@ -1923,7 +1925,7 @@ internal sealed class ModeController : MonoBehaviour
         LastPantheonResult = result;
         pendingResult = result;
         returnStatue = DoorSpot(run.Def.Id);
-        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿完成 / pantheon complete: {run}，用时 / time {L.Time(run.Elapsed)}，{(run.Damaged ? "受过伤 / damaged" : "无伤 / no hits")}{(run.Assisted ? "，调试辅助不记录 / assisted, not recorded" : "")}");
+        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿完成 / pantheon complete: {run}，用时 / time {L.Time(run.Elapsed)}，{(run.Damaged ? "受过伤 / damaged" : "无伤 / no hits")}{(run.Ranked ? "" : "，不记战绩 / unranked")}");
         Run = null;
         LeaveForLobby(redirect, "pantheon complete / 万神殿完成");
     }
@@ -1938,7 +1940,7 @@ internal sealed class ModeController : MonoBehaviour
         }
         run.Assisted |= fightAssisted;
         UnhookDamage();
-        if (!run.Assisted && countAttempt && !run.ClearCommitted)
+        if (run.Ranked && countAttempt && !run.ClearCommitted)
         {
             GodhomePlugin.Instance.Records.Pantheon(run.Def.Id).Attempts++;
         }
@@ -2232,7 +2234,7 @@ internal sealed class ModeController : MonoBehaviour
             LastResult = FightResult.Died;
             if (State is LoomState.Fight or LoomState.Won)
             {
-                if (!fightAssisted && Run is { Assisted: false, ClearCommitted: false } run)
+                if (!fightAssisted && Run is { Ranked: true, ClearCommitted: false } run)
                 {
                     lastDefeats[run.Def] = run.Index;
                 }
@@ -2406,22 +2408,6 @@ internal sealed class ModeController : MonoBehaviour
         }
         hero.MaxHealth();
         hero.RefillSilkToMaxSilent();
-    }
-
-    /// <summary>
-    /// 蛆水（HeroController.cState.isMaggoted）不在 PlayerData 里，拷回快照、回满血丝都清不掉，
-    /// 游戏自己只在坐长椅之类的时候清（我们的长椅照样清：PantheonRestBench）。雕像的战斗里沾上，回到手办屋还带着（0.12.5 排查第 1 项）。
-    /// 回到大厅（不是在大厅房间之间走门）时清掉：大厅里没有蛆水，回来就该是干净的。万神殿换场不经过这里，照游戏的规矩带到下一场。
-    /// </summary>
-    private static void ClearMaggots(string why)
-    {
-        HeroController hero = HeroController.SilentInstance;
-        if (hero == null || !hero.cState.isMaggoted)
-        {
-            return;
-        }
-        hero.SetIsMaggoted(false);
-        GodhomePlugin.Log.LogInfo($"[Godhome] 清掉蛆水 / cleared the maggot status（{why}）");
     }
 
     // ───────────────────────────── 场景切换 ─────────────────────────────
@@ -2636,7 +2622,7 @@ internal sealed class ModeController : MonoBehaviour
                 if (State == LoomState.Won)
                 {
                     WinRedirects++;
-                    victoryExitScene = SceneManager.GetActiveScene().handle;
+                    outgoingScene = SceneManager.GetActiveScene().handle;
                     // 演出自行切场时没有 OutRoutine，要补同一个事件的声音，包括最后一场。
                     Hk1Battle.PlayChime(SceneManager.GetActiveScene(), WonTransition);
                 }
@@ -2719,9 +2705,9 @@ internal sealed class ModeController : MonoBehaviour
         }
         // 危险复活也调 FinishedEnteringScene。下一场已经排好、旧场地还没卸载时，
         // 旧场地的复活不能当成下一场到达（加蒙德 Library_09 → 机枢舞者 Cog_Dancers）。
-        if (InVictoryTransition && State is LoomState.ToFight or LoomState.ToRest or LoomState.ToLobby)
+        if (LeavingArena && State is LoomState.ToFight or LoomState.ToRest or LoomState.ToLobby)
         {
-            GodhomePlugin.Log.LogInfo($"[Godhome] 忽略胜利退场时旧场景的到达 / ignoring entry in the outgoing arena: {gm.GetSceneNameString()} ({State})");
+            GodhomePlugin.Log.LogInfo($"[Godhome] 忽略退场时旧场景的到达 / ignoring entry in the outgoing arena: {gm.GetSceneNameString()} ({State})");
             return;
         }
         string scene = gm.GetSceneNameString();
@@ -2781,12 +2767,13 @@ internal sealed class ModeController : MonoBehaviour
                     }
                     fightStart = Time.unscaledTime;
                     SetState(LoomState.Fight);
+                    // 连战和原地重试都已离开旧场景，多场景战斗可以照常保存场景状态。
+                    SaveGuard.SuppressLevelState = false;
                     if (Run != null)
                     {
-                        // 万神殿换场：上一个场景（战场或休息点）已经离开，这个战场的场景状态照常保存（多场景战斗要用）。
-                        SaveGuard.SuppressLevelState = false;
                         HookDamage();
                         ReapplyCarry();
+                        Run.CaptureEntry(gm);
                     }
                     // 丝到这里定了（单场：开战前回满、套束缚；万神殿：上面改回带过来的，值一样时 ContinueRun 直接写的 pd.silk 丝轴也不一定画过）。
                     // 每一场进场都对一次丝轴；大厅里推迟的那次对齐换场次时作废，也由这里补上（0.12.5 排查第 2 项、Codex 审查）。
@@ -3040,7 +3027,7 @@ internal sealed class ModeController : MonoBehaviour
         LoomState was = State;
         if (s is LoomState.Off or LoomState.Lobby or LoomState.Fight or LoomState.Rest)
         {
-            victoryExitScene = 0;
+            outgoingScene = 0;
         }
         if (s != LoomState.Lobby)
         {
