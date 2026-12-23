@@ -425,6 +425,11 @@ internal static class StatueChallengeSetupPatch
             }
             Hk1Text.Set(__instance.bossNameText, b.DisplayName);
             Hk1Text.Set(__instance.descriptionText, b.Region);
+            string[] records = TierRecordHint.Read(b);
+            Text description = __instance.descriptionText;
+            description.resizeTextMaxSize = description.fontSize;
+            description.resizeTextMinSize = Mathf.Min(14, description.fontSize);
+            description.resizeTextForBestFit = true;
             BossChallengeUI.ButtonDisplay[] tiers = { __instance.tier1Button, __instance.tier2Button, __instance.tier3Button };
             for (int i = 0; i < tiers.Length; i++)
             {
@@ -432,6 +437,7 @@ internal static class StatueChallengeSetupPatch
                 {
                     continue;
                 }
+                TierRecordHint.Bind(tiers[i].button, description, records[i], b.Region);
                 foreach (Text t in tiers[i].button.GetComponentsInChildren<Text>(true))
                 {
                     Hk1Text.Set(t, L.Get("TIER_" + i));

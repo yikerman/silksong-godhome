@@ -21,6 +21,7 @@
     "MENU_KEYS":  "↑↓ Select   Enter Confirm   Esc Close   Click to select",
     "ACT_N":  "Act {0}",
     "REC_NONE":  "No victories yet",
+    "REC_WINS":  "Victories  {0}",
     "REC_CLEARED":  "Victories  {0}   Best  {1}",
     "DEBUG_HUD":  "[Loom debug] state {0}   {1} kill   {2} self-test   {3} list/abandon",
     "DEBUG_KILLED":  "Kill key: hit {0} target(s), ran {1} step(s)",

@@ -173,6 +173,7 @@ internal sealed class LoomUI : MonoBehaviour
     private bool challengePausePrev;
     private int challengeFrame;
     private int tierSel;
+    private string[] tierRecords = Array.Empty<string>();
     // 雕像收走控制时的角色和 ControlVersion：雕像先没了也能按游戏的规则交还（Codex 审查 v0.7.0 #7）。
     private HeroController? challengeHero;
     private int challengeControl;
@@ -323,10 +324,8 @@ internal sealed class LoomUI : MonoBehaviour
         pendingStart = false;
         challengePausePrev = challengePd.disablePause;
         challengePd.disablePause = true;
-        GodhomeSaveData rec = GodhomePlugin.Instance.Records;
-        BossRecord? br = rec.Bosses.TryGetValue(s.Current.Id, out BossRecord? x) ? x : null;
-        int[] clears = { br?.ClearsAt(0) ?? 0, br?.ClearsAt(1) ?? 0, br?.ClearsAt(2) ?? 0 };
-        nativeSession = ChallengeMenu.Show(this, s.Current, s.CurrentIsBlack, clears, t =>
+        tierRecords = TierRecordHint.Read(s.Current);
+        nativeSession = ChallengeMenu.Show(this, s.Current, s.CurrentIsBlack, tierRecords, t =>
         {
             tierSel = t;
             CloseChallenge(true);
@@ -694,6 +693,10 @@ internal sealed class LoomUI : MonoBehaviour
         {
             var r = new Rect(panel.x + 40, panel.y + 120 + t * 110, pw - 80, 96);
             string label = $"<color={colors[t]}><size=34>{L.Get("TIER_" + t)}</size></color>　　{L.Get("TIER_DESC_" + t)}";
+            if (tierRecords[t].Length > 0)
+            {
+                label += $"\n<size=24><color=#ffda82>{tierRecords[t]}</color></size>";
+            }
             if (GUI.Button(r, label, t == tierSel ? rowSelStyle : rowStyle))
             {
                 tierSel = t;

@@ -60,6 +60,7 @@ internal static class ChallengeMenu
     private static MenuScreen? screen;
     private static CanvasGroup? group;
     private static Text? title;
+    private static Text? recordHint;
     private static readonly MenuButton?[] tiers = new MenuButton?[3];
     private static readonly Text?[] names = new Text?[3];
     private static readonly Text?[] descs = new Text?[3];
@@ -157,7 +158,7 @@ internal static class ChallengeMenu
     /// 打开面板，返回这次打开的编号（大于 0）。搭不出来、游戏的界面输入不全、上一次还没关完都返回 0，调用方退回别的做法。
     /// runner 跑淡入淡出的协程。
     /// </summary>
-    internal static int Show(MonoBehaviour runner, BossDef boss, bool black, int[] clears, Action<int> choose, Action cancel)
+    internal static int Show(MonoBehaviour runner, BossDef boss, bool black, string[] records, Action<int> choose, Action cancel)
     {
         if (phase != Phase.Closed)
         {
@@ -190,9 +191,11 @@ internal static class ChallengeMenu
             onCancel = cancel;
             title!.text = boss.DisplayName;
             title.color = black ? TitleBlack : Color.white;
+            recordHint!.text = "";
             Sprite? icon = SanctumArt.Get(IconAtlas, IconSprite);
             for (int i = 0; i < 3; i++)
             {
+                TierRecordHint.Bind(tiers[i]!, recordHint, records[i]);
                 if (names[i] != null)
                 {
                     names[i]!.text = L.Get("TIER_" + i);
@@ -204,7 +207,7 @@ internal static class ChallengeMenu
                 if (icons[i] != null)
                 {
                     icons[i]!.sprite = icon;
-                    icons[i]!.color = i < clears.Length && clears[i] > 0 ? IconDone : IconDim;
+                    icons[i]!.color = records[i].Length > 0 ? IconDone : IconDim;
                     icons[i]!.gameObject.SetActive(icon != null);
                 }
             }
@@ -709,6 +712,9 @@ internal static class ChallengeMenu
             Link(bb, found[2]!, found[0]!);
             ms.defaultHighlight = found[0];
             ms.backButton = bb;
+            recordHint = MenuClone.CloneText(descs[0] ?? tt, go.transform, "Tier Record", new Vector2(0f, -440f),
+                new Vector2(1600f, 70f), 35, TextAnchor.MiddleCenter);
+            recordHint.color = IconDone;
             MakeDimmer(go, ui);
             root = go;
             screen = ms;
@@ -834,6 +840,7 @@ internal static class ChallengeMenu
         screen = null;
         group = null;
         title = null;
+        recordHint = null;
         back = null;
         lastSel = null;
         for (int i = 0; i < 3; i++)
