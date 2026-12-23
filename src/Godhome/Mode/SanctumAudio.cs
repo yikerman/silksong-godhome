@@ -21,6 +21,7 @@ namespace Godhome;
 /// </summary>
 internal static class SanctumAudio
 {
+    private static AsyncOperationHandle<AudioClip> door, lift, arrive;
     private const string Group = "sfxstatic_assets_areabone";
     private const string LeverClipPath = "Assets/Audio/SFX/Props/bone_switch.wav";
 
@@ -38,7 +39,7 @@ internal static class SanctumAudio
 
     internal static AudioClip? LeverClip { get; private set; }
 
-    internal static bool Holding => handles.Count > 0;
+    internal static bool Holding => handles.Count > 0 || door.IsValid() || lift.IsValid() || arrive.IsValid();
 
     /// <summary>这次加载的说明（日志、巡视报告用）。</summary>
     internal static string Note { get; private set; } = "";
@@ -52,6 +53,13 @@ internal static class SanctumAudio
         if (LeverClip != null)
         {
             yield break;
+        }
+        const string bank = "sfxstatic_assets_areaweaver";
+        if (!door.IsValid())
+        {
+            door = SylphsongEffects.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_auto_slide_gate_open_start_on_flash.wav");
+            lift = SylphsongEffects.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_lift_off_2d.wav");
+            arrive = SylphsongEffects.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_lift_arrive_2d.wav");
         }
         int gen = generation;
         float t0 = Time.realtimeSinceStartup;
@@ -143,11 +151,32 @@ internal static class SanctumAudio
         return false;
     }
 
+    internal static void PlayGate(Vector3 at, bool isLift, bool landing = false)
+    {
+        var sound = landing ? arrive : isLift ? lift : door;
+        if (!sound.IsValid() || !sound.IsDone || sound.Status != AsyncOperationStatus.Succeeded)
+        {
+            return;
+        }
+        try
+        {
+            new AudioEvent { Clip = sound.Result, PitchMin = 1f, PitchMax = 1f, Volume = isLift ? 0.62f : 0.48f }.SpawnAndPlayOneShot(at);
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] Gate audio: {e.Message}");
+        }
+    }
+
     /// <summary>还掉借的音效包（离开大厅、回标题；用到音效的物体已经跟着大厅销毁）。</summary>
     internal static void ReleaseAll(string why)
     {
         generation++;
         LeverClip = null;
+        SafeRelease(door);
+        SafeRelease(lift);
+        SafeRelease(arrive);
+        door = lift = arrive = default;
         if (handles.Count == 0)
         {
             return;
@@ -172,7 +201,7 @@ internal static class SanctumAudio
         GodhomePlugin.Log.LogInfo($"[Godhome] 音效包这一份已还 / sfx bundle reference released ({why})");
     }
 
-    private static void SafeRelease(AsyncOperationHandle<IAssetBundleResource> h)
+    private static void SafeRelease<T>(AsyncOperationHandle<T> h)
     {
         try
         {

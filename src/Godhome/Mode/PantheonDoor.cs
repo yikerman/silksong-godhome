@@ -120,7 +120,7 @@ internal static class AtriumLayout
                 }
                 float petal = 2f * u * v / (r * r);
                 petal *= petal;
-                float edge = 1.34f + 0.4f * petal * petal - r;
+                float edge = 1.32f + 0.47f * petal * petal * petal * petal - r;
                 if (edge < 0f)
                 {
                     continue;
@@ -132,7 +132,7 @@ internal static class AtriumLayout
                     < 1.16f => (1f - light) * 0.68f,
                     < 1.23f => light,
                     < 1.27f => 0f,
-                    _ => edge < 0.04f ? 0f : edge < 0.1f ? light * 0.85f : 0.16f * light,
+                    _ => edge < 0.04f ? 0f : edge < 0.09f ? light * 0.81f : 0.13f * light,
                 };
                 pixels[y * size + x] = Color.Lerp(new Color(0.036f, 0.027f, 0.062f), new Color(0.94f, 0.79f, 0.54f), relief);
             }

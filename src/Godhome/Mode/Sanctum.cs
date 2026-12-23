@@ -16,7 +16,7 @@ namespace Godhome;
 /// 物体的 Start 还没跑、大黄蜂还没放进来）把原来的渲染物全部藏起来、碰撞体全部关掉，只留长椅（复活点）和门（进场用）；
 /// 马上搭好新地形和镜头锁定区（Prepare）。到场以后再从游戏图集里借精灵把画面搭出来（BuildRoutine，见 SanctumArt）。
 ///
-/// 长椅在圣所中央，西门通前厅，东门通长廊。三个房间共用场景，丝门和升降在黑幕下传送。
+/// 长椅在圣所中央，西门通前厅，东门通长廊。三个房间共用场景，丝门跨房间，升降在同一房间内换层。
 /// </summary>
 internal static class Sanctum
 {
@@ -463,7 +463,7 @@ internal static class Sanctum
     }
 
     /// <summary>
-    /// 圣所的光：不用原房间（织巢）的地图区调色和黑暗度，换成暖白的环境光、偏冷的角色光、稍暖的调色曲线、黑暗度 0。
+    /// 圣所只保留一套冷色环境光，局部光源跟随建筑。
     /// 依据（反编译 CustomSceneManager）：Start 里 mapZone 不是 NONE 且没勾 overrideColorSettings 时，按地图区默认值
     /// 覆盖调色字段，再 UpdateScene 写进 GameCameras 的调色和环境光；darknessLevel 在 Start 写进暗角的
     /// “Darkness Control” FSM，Update 里再 SetDarkness。这里在 Start 之前改字段，所以第一帧就是圣所的光。
@@ -489,13 +489,13 @@ internal static class Sanctum
         GodhomePlugin.Log.LogInfo($"[Godhome] 圣所光照：关掉调色标记 {markers} 个 / sanctum lighting: disabled {markers} grade marker(s)");
         CustomSceneManager m = sceneManager;
         Traverse.Create(m).Field("overrideColorSettings").SetValue(true);
-        m.saturation = 0.92f;
-        m.redChannel = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+        m.saturation = 0.77f;
+        m.redChannel = AnimationCurve.Linear(0f, 0f, 1f, 0.96f);
         m.greenChannel = AnimationCurve.Linear(0f, 0f, 1f, 0.99f);
         m.blueChannel = AnimationCurve.Linear(0f, 0.02f, 1f, 0.99f);
-        m.defaultColor = new Color(1f, 0.95f, 0.86f, 1f);
-        m.defaultIntensity = 1f;
-        m.heroLightColor = new Color(0.58f, 0.65f, 0.8f, 0.18f);
+        m.defaultColor = new Color(0.79f, 0.84f, 0.9f, 1f);
+        m.defaultIntensity = 0.96f;
+        m.heroLightColor = new Color(0.78f, 0.87f, 0.9f, 0.3f);
         m.heroSaturationOffset = 0f;
         m.blurPlaneVibranceOffset = 0f;
         m.darknessLevel = 0;
@@ -683,8 +683,7 @@ internal static class Sanctum
     /// <summary>美术要用的图集（文件名去掉 .spriteatlas.bundle）。</summary>
     internal static readonly string[] Atlases =
     {
-        "weave", "core_glows", "weaver_rune_gate", "memory_weaver", "memory_first_weaver", "threads", "weave_gate",
-        "bshrine_window", "f_weaver", "hud_final_halo", "cradle", "memory_cradle",
+        "weave", "weaver_lift", "core_glows", "weaver_rune_gate", "threads", "weave_gate", "memory_weaver", "cradle", "aspid", "web",
         // 雕像旁的拉杆：游戏里最常见的那种骨柄拉杆（ant_lever_animated，骸底东边、猎者小径的 Lever 都用它）。
         "ant",
         // 万神殿：束缚图标（物品栏的织针、面具、纹章、丝轴，工具栏上锁的丝）、门上的徽记（成就图标）、
@@ -1438,19 +1437,38 @@ internal static class Sanctum
         bool Valid() => token == travelToken && owner != null && root == owner && gate != null
             && ModeController.Instance != null && ModeController.Instance.State == LoomState.Lobby
             && hero != null && HeroController.SilentInstance == hero && !hero.cState.dead;
-        bool faded = false;
+        bool covered = false;
         try
         {
             GodhomePlugin.Log.LogInfo($"[Godhome] 丝线传送 / silk travel: {gate.name} → ({gate.Target.x:0.0}, {gate.Target.y:0.0})");
-            gate.Flash(hero.transform.position, arriving: false);
-            LoomUI.Instance?.FadeCover(1f, 0.45f);
-            yield return WaitUnpaused(0.5f, Valid);
+            gate.Light.Charging = true;
+            SanctumAudio.PlayGate(hero.transform.position, gate.IsLift);
+            yield return WaitUnpaused(gate.IsLift ? 0.48f : 0.16f, Valid);
+            if (!Valid())
+            {
+                yield break;
+            }
+            if (gate.IsLift)
+            {
+                yield return RideLift(gate, hero, Valid);
+            }
+            else
+            {
+                covered = true;
+                LoomUI.Instance?.FadeCover(1f, 0.32f);
+                yield return WaitUnpaused(0.36f, Valid);
+            }
             if (!Valid())
             {
                 GodhomePlugin.Log.LogInfo("[Godhome] 丝线传送取消 / silk travel cancelled");
                 yield break;
             }
             StandAt(hero, gate.Target.x, gate.Target.y);
+            if (gate.IsLift)
+            {
+                gate.Light.Land(hero.transform.position);
+                SanctumAudio.PlayGate(hero.transform.position, isLift: true, landing: true);
+            }
             if ((gate.Target.x < HallLeft || gate.Target.x > HallRight) && ModeController.Instance is { } mc)
             {
                 mc.WorkshopBindings = Binding.None;
@@ -1464,20 +1482,29 @@ internal static class Sanctum
             {
                 hero.FaceLeft();
             }
+            if (gate.IsLift)
+            {
+                // PositionToHero 要等下个固定帧。像 WeaverLift 那样让镜头目标和本帧落点同步。
+                CameraController camera = GameCameras.instance.cameraController;
+                camera.camTarget.PositionToStart();
+                camera.SnapToY(gate.Target.y + CamAbove);
+            }
             yield return WaitUnpaused(1f, () => Valid() && CameraController.IsPositioningCamera);
             if (!Valid())
             {
                 yield break;
             }
-            gate.Flash(hero.transform.position, arriving: true);
-            LoomUI.Instance?.FadeCover(0f, 0.5f);
-            faded = true;
-            yield return WaitUnpaused(0.3f, Valid);
+            if (covered)
+            {
+                LoomUI.Instance?.FadeCover(0f, 0.4f);
+                covered = false;
+                yield return WaitUnpaused(0.27f, Valid);
+            }
         }
         finally
         {
             // 黑幕是这次传送拉下的、大厅还是那个大厅，才揭（换了大厅实例的黑幕归新大厅的搭建任务管）。
-            if (!faded && owner != null && root == owner)
+            if (covered && owner != null && root == owner)
             {
                 LoomUI.Instance?.FadeCover(0f, 0.5f);
             }
@@ -1487,7 +1514,74 @@ internal static class Sanctum
             }
             if (gate != null)
             {
+                gate.Light.Charging = false;
                 gate.Release();
+            }
+        }
+    }
+
+    // 原生 WeaverLift 在井道中用一束光代替角色。圣所上下层之间是实心楼板，
+    // 只移动光束和镜头，角色仍由 StandAt 一次放在目标层，避免中途触发碰撞和交互。
+    private static IEnumerator RideLift(SilkGate gate, HeroController hero, Func<bool> valid)
+    {
+        var cc = GameCameras.instance.cameraController;
+        Vector3 start = hero.transform.position;
+        Vector3 end = new(gate.Target.x, start.y + gate.Target.y - gate.transform.position.y, start.z);
+        Vector3 camera = cc.transform.position;
+        var mode = cc.mode;
+        float endX = Mathf.Clamp(end.x + (gate.FaceRight ? 1f : -1f), cc.CurrentLockArea.cameraXMin, cc.CurrentLockArea.cameraXMax);
+        var traveller = new GameObject("Lift Light");
+        traveller.transform.SetParent(gate.transform, false);
+        traveller.transform.position = start;
+        var frames = new Sprite?[3];
+        for (int i = 0; i < frames.Length; i++)
+        {
+            frames[i] = SanctumArt.Get("weave", $"weaver_lift_travel{i:0000}");
+        }
+        var beam = SanctumLayout.Put(traveller.transform, "weave", "weaver_lift_travel0000", start.x, start.y,
+            -0.29f, 1.15f, 1.25f);
+        var flare = SanctumLayout.Glow(traveller.transform, start.x, start.y, -0.32f, 22f, 23f, SanctumLayout.Gold(0.47f));
+        MeshRenderer body = hero.GetComponent<MeshRenderer>();
+        bool hide = body != null && body.enabled && beam != null;
+        try
+        {
+            cc.SetMode(CameraController.CameraMode.FROZEN);
+            if (hide)
+            {
+                body!.enabled = false;
+            }
+            const float duration = 0.4f;
+            for (float elapsed = 0f; valid(); elapsed += Time.deltaTime)
+            {
+                float u = Mathf.SmoothStep(0f, 1f, elapsed / duration);
+                traveller.transform.position = Vector3.Lerp(start, end, u);
+                cc.SnapToY(Mathf.Lerp(camera.y, gate.Target.y + CamAbove, u));
+                cc.transform.position = new Vector3(Mathf.Lerp(camera.x, endX, u), cc.transform.position.y, camera.z);
+                if (beam != null)
+                {
+                    beam.sprite = frames[(int)(elapsed * 18f) % frames.Length] ?? frames[0];
+                }
+                if (flare != null)
+                {
+                    flare.color = new Color(1f, 0.93f, 0.74f, 0.34f + 0.38f * Mathf.Abs(2f * u - 1f));
+                }
+                if (elapsed >= duration)
+                {
+                    break;
+                }
+                yield return null;
+            }
+        }
+        finally
+        {
+            Object.Destroy(traveller);
+            if (hide && body != null)
+            {
+                body.enabled = true;
+            }
+            if (cc != null && cc.mode == CameraController.CameraMode.FROZEN)
+            {
+                cc.SetMode(mode);
             }
         }
     }
@@ -1638,7 +1732,7 @@ internal sealed class SilkGate : InteractableBase
     internal Passage Way { get; private set; }
     internal bool IsLift => Way is Passage.Ascend or Passage.Descend;
     internal float Opening => IsLift ? 4.4f : 4.7f;
-    private SilkCurtain? threads;
+    internal PassageLight Light { get; private set; } = null!;
 
     public override string InteractLabelDisplay => Way switch
     {
@@ -1671,13 +1765,11 @@ internal sealed class SilkGate : InteractableBase
             Passage.Descend => PromptLabels.Descend,
             _ => PromptLabels.Enter,
         };
-        gate.threads = SanctumLayout.DressGate(gate, at);
+        gate.Light = PassageLight.Install(gate);
     }
 
-    internal void Flash(Vector3 at, bool arriving) => threads?.Flash(at, arriving);
-
-    public override void CanInteract() => threads?.Focus(true);
-    public override void CanNotInteract() => threads?.Focus(false);
+    public override void CanInteract() => Light.Focus(true);
+    public override void CanNotInteract() => Light.Focus(false);
 
     public override void Interact()
     {
@@ -1689,7 +1781,6 @@ internal sealed class SilkGate : InteractableBase
         DisableInteraction();
         // 记下收走控制后的 ControlVersion：途中别处（死亡、转场）再收走过控制，EnableInteraction 就不交还（游戏自己的规则）。
         RecordControlVersion();
-        threads?.Pluck();
         mc.StartCoroutine(Sanctum.SilkTravel(this));
     }
 
