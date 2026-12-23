@@ -15,7 +15,7 @@ namespace Godhome;
 /// - volume=once：只在开头压一次，之后盯着这几个参数有没有被谁改回去（玩家就是只设一次）。
 /// - volume=adjust：平时不压；每进一个场景，照玩家拖滑块那样依次把音效、音乐、主音量单独拉到 0 再拉回来，
 ///   各量 1 秒最响的一刻。
-/// - volume=title：在前作前厅量一遍，回标题再读档进来，再量一遍（TitleRoundTrip）。
+/// - volume=title：进入圣所，回标题重新读档后复查。
 /// 停下（读了别的存档、关了调试）时把参数改回去。
 /// 记三样：
 /// 1. 压到 0 以后还有输出的时刻（dBFS），连同当时在放、没经过滑块那几个混音器的声源；
@@ -199,17 +199,11 @@ internal sealed class VolumeProbe : MonoBehaviour
     {
         adjusting = true;
         yield return new WaitForSecondsRealtime(3f);
-        if (Hk1Lobby.IsHk1Scene(scene))
-        {
-            GodhomePlugin.Log.LogInfo($"[Godhome] 音量探针 谁用不受音效滑块管的声源 / volume probe users（{scene}）：{Users()}");
-            GodhomePlugin.Log.LogInfo($"[Godhome] 音量探针 混音器 / volume probe mixers（{scene}）：{Probe.MixerGraph()}");
-        }
-        yield return Measure(scene, "现场调 / volume probe adjust", chime: false);
+        yield return Measure(scene, "现场调 / volume probe adjust");
         adjusting = false;
     }
 
-    /// <summary>照玩家拖滑块那样依次把音效、音乐、主音量拉到 0 再拉回来，各量 1 秒最响的一刻，记一行。chime：单独检查换场、通关和雕像回程音量。</summary>
-    private System.Collections.IEnumerator Measure(string scene, string label, bool chime)
+    private System.Collections.IEnumerator Measure(string scene, string label)
     {
         GameManager gm = GameManager.instance;
         var notes = new List<string>();
@@ -234,16 +228,6 @@ internal sealed class VolumeProbe : MonoBehaviour
             ("音效音乐都 0 / both 0", soundSet.Append((music, "MusicVolume")).ToArray()),
             ("主音量 0 / master 0", new[] { (master, "MasterVolume") }),
         };
-        int normalSteps = steps.Count;
-        string[] events = { Hk1Battle.EvOut, Hk1Battle.EvFinal, Hk1Battle.EvOutStatue };
-        if (chime)
-        {
-            foreach (string ev in events)
-            {
-                steps.Add(($"{ev} 音效 0 / SFX 0", soundSet));
-                steps.Add(($"{ev} 主音量 0 / master 0", new[] { (master, "MasterVolume") }));
-            }
-        }
         for (int index = 0; index < steps.Count; index++)
         {
             var step = steps[index];
@@ -261,27 +245,13 @@ internal sealed class VolumeProbe : MonoBehaviour
                     m.SetFloat(p, -80f);
                 }
             }
-            bool playing = index >= normalSteps;
             try
             {
-                string extra = "";
-                if (playing)
-                {
-                    yield return new WaitForSecondsRealtime(0.2f);
-                    string ev = events[(index - normalSteps) / 2];
-                    string parameter = (index - normalSteps) % 2 == 0 ? "SFXVolume" : "MasterVolume";
-                    extra = was.Any(item => item.P == parameter && item.M.GetFloat(parameter, out float value) && value <= -79f)
-                        && Hk1Battle.PlayChime(UnityEngine.SceneManagement.SceneManager.GetActiveScene(), ev)
-                        ? "（放了 / played）" : "（没放成 / not played）";
-                }
                 yield return Loudest();
-                notes.Add($"{step.Name}{extra} {peak:0.0}");
+                notes.Add($"{step.Name} {peak:0.0}");
             }
             finally
             {
-                // 铃声有数秒的尾音，先停再还原音量，避免下一项测到上一项的声音。
-                if (playing)
-                    Hk1Battle.StopChime();
                 foreach ((AudioMixer m, string p, float v) in was)
                     m.SetFloat(p, v);
             }
@@ -305,13 +275,13 @@ internal sealed class VolumeProbe : MonoBehaviour
         src.clip = clip;
         src.loop = true;
         src.spatialBlend = 0f;
-        Hk1Audio.Refresh(gm);
+        MixerRouting.Refresh(gm);
         var notes = new List<string>();
         var groups = new List<AudioMixerGroup?> { null };
         groups.AddRange(master!.FindMatchingGroups(string.Empty));
         foreach (AudioMixerGroup? g in groups)
         {
-            AudioMixerGroup? to = Hk1Audio.SliderFor(g) ?? g;
+            AudioMixerGroup? to = MixerRouting.SliderFor(g) ?? g;
             var db = new float[2];
             for (int k = 0; k < 2; k++)
             {
@@ -336,7 +306,7 @@ internal sealed class VolumeProbe : MonoBehaviour
     }
 
     /// <summary>
-    /// volume=title：在前作前厅量一遍，回标题（存档），再读同一个槽进神居，再量一遍。游戏回标题时会把自己的管理器和混音器放掉重读（QuitToMenu），
+    /// volume=title：在圣所量一遍，回标题（存档），再读同一个槽量一遍。游戏回标题时会把自己的管理器和混音器放掉重读（QuitToMenu），
     /// 我们记着的混音器要是没跟着换，第二遍就会漏。自动读档进来以后开始（Debug.AutoLoadSlot），量完按 Debug.QuitAfterSelfTest 退出游戏。
     /// </summary>
     private System.Collections.IEnumerator TitleRoundTrip()
@@ -348,7 +318,7 @@ internal sealed class VolumeProbe : MonoBehaviour
             bool Ready()
             {
                 GameManager g = GameManager.UnsafeInstance;
-                return g != null && Probe.Allowed(g) && g.GetSceneNameString() == Hk1Lobby.Atrium && !g.IsInSceneTransition
+                return g != null && Probe.Allowed(g) && g.GetSceneNameString() == Lobby.Scene && !g.IsInSceneTransition
                     && ModeController.Instance?.State == LoomState.Lobby && HeroController.SilentInstance != null && HeroController.SilentInstance.acceptingInput;
             }
             while (!Ready() && Time.unscaledTime < until)
@@ -363,12 +333,12 @@ internal sealed class VolumeProbe : MonoBehaviour
             yield return new WaitForSecondsRealtime(4f);
             FindMixers();
             int slot = GameManager.instance.profileID;
-            GodhomePlugin.Log.LogInfo($"[Godhome] 音量探针 回标题第 {round} 遍 / volume probe title round {round}: 没接上的 / not routed [{Hk1Audio.LooseSources(UnityEngine.SceneManagement.SceneManager.GetActiveScene())}]；{Probe.MixerGraph()}");
+            GodhomePlugin.Log.LogInfo($"[Godhome] Volume probe, title round {round} {Probe.MixerGraph()}");
             if (round == 1)
             {
                 yield return Gain();
             }
-            yield return Measure(Hk1Lobby.Atrium, $"回标题第 {round} 遍 / volume probe title round {round}", chime: true);
+            yield return Measure(Lobby.Scene, $"回标题第 {round} 遍 / volume probe title round {round}");
             if (round == 2)
             {
                 break;

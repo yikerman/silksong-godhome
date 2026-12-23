@@ -27,10 +27,7 @@ internal static class PantheonMenu
     /// </summary>
     internal static (string Atlas, string Sprite)[] Icons => IconsFor(Bindings.ThirdMode);
 
-    /// <summary>
-    /// 设置里换了第三种束缚（GodhomeConfig 里订的 SettingChanged）：大厅里已经摆好的图标当场换——本作前厅的门、前作大厅的门顶
-    /// （手办屋的束缚台自己订了）。挑战面板每次打开都重新取图标，不用管。Codex 审查 0.14.0。
-    /// </summary>
+    /// <summary>设置变更时，同步已显示的门楣图标。</summary>
     internal static void ThirdBindingChanged()
     {
         try
@@ -42,7 +39,6 @@ internal static class PantheonMenu
                     d.Refresh();
                 }
             }
-            Hk1Doors.RedressBindingCaps();
         }
         catch (System.Exception e)
         {

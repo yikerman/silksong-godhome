@@ -2,12 +2,11 @@
 # 织忆圣所 The Loom of Recollection {VERSION} — macOS / Linux（实验性）一键安装 / macOS & Linux (experimental) installer
 #
 # 在终端里运行：bash install.sh。卸载：bash install.sh --uninstall
-# 说明：macOS 已实机验证；Linux / SteamOS 支持目前为实验性实现，尚未在真机测试。
+# 此分支在 Linux 原生版上验证了离线安装、更新和卸载。SteamOS 尚未验证。
 # 做的事（只做这些）：
 #   1. 找到《空洞骑士：丝之歌》的游戏文件夹（Steam 自动找；找不到会让你粘贴路径；也可以用 --game-dir 指定）。
 #   2. 没装 BepInEx 5 的，从 Thunderstore 下载 BepInExPack_Silksong 装进游戏文件夹（校验 SHA-256，只加当前系统所需文件，不改游戏原文件）。
-#   3. 缺前置插件 DataManager、I18N、UnitySceneRepacker 的，从 Thunderstore 下载（校验 SHA-256），放进 BepInEx/plugins。
-#      没有《空洞骑士》也装这三个，包括 UnitySceneRepacker 的当前系统原生库。
+#   3. 从 Thunderstore 补齐 DataManager 和 I18N，核对 SHA-256。
 #   4. 把这个压缩包里的 BepInEx/plugins/Godhome 整个换进游戏：先核对安装包（文件清单 Godhome.files.sha256、版本），
 #      复制到暂存区核对后整个换进去，中途失败就换回旧的；别处的旧副本问过以后挪到备份（不删除）；装完再核对一遍。
 #      要下载的都先下好再动游戏文件夹。前置插件也是暂存后整个换。
@@ -18,8 +17,6 @@
 # 参数 / Options:
 #   --game-dir <path>     游戏文件夹（macOS 含 Hollow Knight Silksong.app；Linux 含 Hollow Knight Silksong）
 #   --uninstall           卸载：删已知织忆圣所目录（Godhome / local-Godhome / passionsugar-Godhome）及缓存；其他副本单独询问（绝不删 plugins 根目录）
-#   --no-repacker         只用现成的 UnitySceneRepacker，缺少或版本太旧就停止
-#   --with-repacker       兼容旧命令，默认就会装 UnitySceneRepacker
 #   --no-download         不联网：缺什么就停下来告诉你
 #   --package-dir <path>  前置插件的 zip 已经下好放在这里（文件名 作者-名字-版本.zip）
 #   --yes, -y             不问，直接装（删除非标准目录或散落的旧版 Godhome.dll 仍需手动确认）
@@ -60,7 +57,6 @@ case "$OS_NAME" in
         APP_NAME='Hollow Knight Silksong.app'
         LOADER_NAME='libdoorstop.dylib'
         BEPINEX_SKIP='|winhttp.dll|libdoorstop.so|'
-        REPACKER_NATIVE='libunityscenerepacker.dylib'
         NATIVE_EXT='dylib'
         ;;
     Linux)
@@ -69,7 +65,6 @@ case "$OS_NAME" in
         APP_NAME='Hollow Knight Silksong'
         LOADER_NAME='libdoorstop.so'
         BEPINEX_SKIP='|winhttp.dll|libdoorstop.dylib|'
-        REPACKER_NATIVE='libunityscenerepacker.so'
         NATIVE_EXT='so'
         ;;
     *)
@@ -78,23 +73,19 @@ case "$OS_NAME" in
         ;;
 esac
 
-# 要装的前置（Thunderstore 作者|名字|版本|主 DLL|同目录的配套文件，空格分隔|官方包 SHA-256）。
+# Thunderstore 作者|名字|版本|主 DLL|官方包 SHA-256
 BEPINEX_NS='silksong_modding'
 BEPINEX_NAME='BepInExPack_Silksong'
 BEPINEX_VER='1.0.3'
 BEPINEX_SHA256='a343275c6953ff12233e059d6d406fbdb9faf795fa695f12d5e7ad5c70fb6da7'
 
-# UnitySceneRepacker：没装《空洞骑士》也必须有，缺了、装不上就停下，不装织忆圣所（PR #17）。
 DEP_NAMES=(
-    'silksong_modding|DataManager|1.2.2|Silksong.DataManager.dll||d196a270b08a9ac2a63d9f07a8d48fcd72adc87a7d348833e234c31cc0eae47c'
-    'silksong_modding|I18N|1.1.1|Silksong.I18N.dll||b189681dda159edd8d8cabd5a71bc39ef165efea6f120f8b150a7f5898ce9e20'
-    "jakobhellermann|UnitySceneRepacker|0.3.0|UnitySceneRepacker.Plugin.dll|UnitySceneRepacker.Addressables.dll UnitySceneRepacker.Bindings.dll ${REPACKER_NATIVE}|30eed716c21434fdc5aae273483305d41bdc0bcae4e4c8a2d2522bc6c784aee8"
+    'silksong_modding|DataManager|1.2.2|Silksong.DataManager.dll|d196a270b08a9ac2a63d9f07a8d48fcd72adc87a7d348833e234c31cc0eae47c'
+    'silksong_modding|I18N|1.1.1|Silksong.I18N.dll|b189681dda159edd8d8cabd5a71bc39ef165efea6f120f8b150a7f5898ce9e20'
 )
 
 GAME_DIR_ARG=''
 UNINSTALL=0
-NO_REPACKER=0
-WITH_REPACKER=0
 NO_DOWNLOAD=0
 PACKAGE_DIR=''
 YES=0
@@ -203,8 +194,6 @@ usage() {
 选项 / Options:
   --game-dir <path>     指定游戏目录（包含 ${APP_NAME}）/ game folder
   --uninstall           卸载模组（删已知织忆圣所目录及缓存；其他副本单独询问）/ uninstall mod only
-  --no-repacker         只用已装好的 UnitySceneRepacker / require an existing UnitySceneRepacker installation
-  --with-repacker       兼容旧命令，默认已开启 / accepted for compatibility, now the default
   --no-download         离线模式，不联网下载 / do not download from Thunderstore
   --package-dir <path>  使用本地下载好的前置 zip 目录 / local package zip folder
   --yes, -y             自动确认安装 / non-interactive yes
@@ -221,14 +210,6 @@ while [ $# -gt 0 ]; do
             ;;
         --uninstall)
             UNINSTALL=1
-            shift
-            ;;
-        --no-repacker)
-            NO_REPACKER=1
-            shift
-            ;;
-        --with-repacker)
-            WITH_REPACKER=1
             shift
             ;;
         --no-download)
@@ -253,10 +234,6 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
-
-if [ "$NO_REPACKER" -eq 1 ] && [ "$WITH_REPACKER" -eq 1 ]; then
-    fail "--no-repacker 和 --with-repacker 不能同时使用。" "--no-repacker and --with-repacker cannot be used together."
-fi
 
 # ───────────────────────────── 工具函数 ─────────────────────────────
 
@@ -1098,21 +1075,12 @@ install_bepinex() {
 }
 
 REPLACING_GODHOME=1
-# UnitySceneRepacker 只有主插件 DLL 不够，同目录还要有它引用的程序集和当前平台的原生库。
-plugin_files_ok() {
-    local dir="$1" companions="$2" file
-    for file in $companions; do
-        [ -f "$dir/$file" ] || return 1
-    done
-    return 0
-}
-
 # 前置插件已经有 ≥ 要的版本了吗（哪一份都行，BepInEx 加载版本最高的）。有就输出“相对路径|版本”。
 plugin_ok() {
     local game="$1" spec="$2"
-    local ns name ver dll companions sha256
-    IFS='|' read -r ns name ver dll companions sha256 <<< "$spec"
-    local f v need_files
+    local ns name ver dll sha256
+    IFS='|' read -r ns name ver dll sha256 <<< "$spec"
+    local f v
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         # plugins/Godhome 要整个换掉时（不是直接解压在游戏里），里面的不算（Codex 审查）。
@@ -1121,13 +1089,8 @@ plugin_ok() {
         fi
         v="$(get_installed_version "$f" "$name")"
         if [ -n "$v" ] && ver_ge "$v" "$ver"; then
-            # 配套文件只核对同版本的：更新的版本文件组成可能不一样，不能因此换回旧版。
-            need_files="$companions"
-            ver_ge "$ver" "$v" || need_files=''
-            if plugin_files_ok "$(dirname "$f")" "$need_files"; then
-                printf '%s|%s' "${f#"$game"/}" "$v"
-                return 0
-            fi
+            printf '%s|%s' "${f#"$game"/}" "$v"
+            return 0
         fi
     done <<< "$(find_installed "$game/BepInEx/plugins" "$dll")"
     return 1
@@ -1137,8 +1100,8 @@ plugin_ok() {
 # 别处的旧副本留着不动（BepInEx 同一个插件只加载版本最高的，就是新装的这份）。
 install_plugin() {
     local game="$1" spec="$2" zip="${3:-}" backup="${4:-}"
-    local ns name ver dll companions sha256
-    IFS='|' read -r ns name ver dll companions sha256 <<< "$spec"
+    local ns name ver dll sha256
+    IFS='|' read -r ns name ver dll sha256 <<< "$spec"
     step "${name} ${ver}"
     local plugins="$game/BepInEx/plugins"
     local mine="$plugins/${ns}-${name}"
@@ -1181,7 +1144,6 @@ install_plugin() {
     [ "$copied" -eq 1 ] || fail "${name} 的包里没找到插件文件。" "no plugin files in the package"
     cp -f "$dir/manifest.json" "$new/manifest.json" || fail "${name} 复制到暂存区失败。${name} 没有改。" "copy to staging failed"
     [ -n "$(find_installed "$new" "$dll")" ] || fail "${name} 没装上（找不到 ${dll}）。" "install failed (${dll} missing)"
-    plugin_files_ok "$new" "$companions" || fail "${name} 的配套文件不完整。" "incomplete plugin files for ${name}"
 
     switch_folder "$game" "$new" "$mine" "$old" "$name"
     if [ -n "$patchers" ]; then
@@ -1409,7 +1371,7 @@ print_launch_notes() {
             printf '     %scd "%s" && ./run_bepinex.sh%s\n' "$C_CYAN" "$game" "$C_RESET"
         fi
     else
-        say "Linux / SteamOS（实验性，尚未实机测试）启动说明：" "Linux / SteamOS (experimental, untested) launch notes:"
+        say "Linux / SteamOS 启动说明（SteamOS 未验证）" "Launch notes for Linux and SteamOS (SteamOS unverified)"
         say "  1. 用 Steam（Linux 原生版）启动时，右键游戏 → 属性 → 通用 → 启动选项，填：" \
             "  1. In Steam (Linux native build): right click the game → Properties → General → Launch Options, set:"
         printf '     %s./run_bepinex.sh %%command%%%s\n' "$C_CYAN" "$C_RESET"
@@ -1571,7 +1533,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
             fi
             if [ "$REMOVED_ANY" -eq 1 ]; then
                 ok "卸载了 / uninstalled"
-                say "前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx/plugins 里对应的文件夹。如果连 BepInEx 也一并删掉，记得把 Steam 启动选项里的 run_bepinex.sh 清空。神居存档还在原来的槽里，不要了在游戏里删。" \
+                say "前置插件（DataManager 和 I18N）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx/plugins 里对应的文件夹。如果连 BepInEx 也一并删掉，记得把 Steam 启动选项里的 run_bepinex.sh 清空。神居存档还在原来的槽里，不要了在游戏里删。" \
                     "Dependencies and BepInEx were kept. If you also remove BepInEx, remember to clear Steam Launch Options. The Godhome save stays in its slot; delete it in game if you like."
                 if [ -d "$GAME_DIR/BepInEx/Godhome-backup" ]; then
                     say "以前安装时挪开的旧文件还在 BepInEx/Godhome-backup（不要了可以删）。" "Files moved aside by earlier installs are kept in BepInEx/Godhome-backup."
@@ -1610,11 +1572,9 @@ else
     printf '  - BepInEx 5：要装 %s %s / will install\n' "$BEPINEX_NAME" "$BEPINEX_VER"
 fi
 for spec in "${DEP_NAMES[@]}"; do
-    IFS='|' read -r d_ns d_name d_ver d_dll d_files d_sha <<< "$spec"
+    IFS='|' read -r d_ns d_name d_ver d_dll d_sha <<< "$spec"
     if st="$(plugin_ok "$GAME_DIR" "$spec")"; then
         printf '  - %s：已经有 %s / already installed\n' "$d_name" "${st##*|}"
-    elif [ "$NO_REPACKER" -eq 1 ] && [ "$d_name" = UnitySceneRepacker ]; then
-        fail "缺少可用的 UnitySceneRepacker。请去掉 --no-repacker 后重试。" "UnitySceneRepacker is required. Run again without --no-repacker."
     else
         printf '  - %s：要装 %s / will install\n' "$d_name" "$d_ver"
     fi
@@ -1660,7 +1620,7 @@ DEP_ZIPS=()
 for spec in "${DEP_NAMES[@]}"; do
     z=''
     if ! plugin_ok "$GAME_DIR" "$spec" >/dev/null; then
-        IFS='|' read -r d_ns d_name d_ver d_dll d_files d_sha <<< "$spec"
+        IFS='|' read -r d_ns d_name d_ver d_dll d_sha <<< "$spec"
         z="$(get_package_zip "$d_ns" "$d_name" "$d_ver" "$d_sha")"
     fi
     DEP_ZIPS+=("$z")

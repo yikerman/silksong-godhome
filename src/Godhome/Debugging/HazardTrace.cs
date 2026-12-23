@@ -7,11 +7,10 @@ namespace Godhome;
 
 /// <summary>
 /// 调试：自检、巡视跑着时记下危险复活、挨打（带危险类型）、大厅里游戏自己发起的转场，连同是谁调的。
-/// 查 1.1（Sea of Sorrow）里前作温泉关掉水面后，大黄蜂被送回前厅入口（游戏发起了一次回到入口的转场）。
 /// </summary>
 internal static class HazardTrace
 {
-    internal static bool On => (DebugTools.Instance != null && DebugTools.Instance.SelfTestRunning) || Hk1Tour.Running;
+    internal static bool On => (DebugTools.Instance != null && DebugTools.Instance.SelfTestRunning);
 
     /// <summary>调用栈里最近几层（跳过补丁自己），够看出是哪个组件、哪个 FSM 动作发起的。</summary>
     internal static string Caller(int skip)

@@ -180,11 +180,10 @@ internal sealed class LoomUI : MonoBehaviour
 
     // 万神殿的门：同一套挑战面板流程（打开、淡出、交还、开始），面板换成万神殿的（PantheonMenu），选的是束缚。
     private PantheonDoor? challengeDoor;
-    private Hk1BindingStand? bindingStand;
+    private BindingStand? bindingStand;
     private SanctumBoard? board;
     private bool BindingPanel => challengePantheon != null || bindingStand != null;
     private PantheonDef? challengePantheon;
-    private Hk1WorkshopMenu? workshopMenu;
     private Binding bindSel;
     internal Binding SelectedBindings => bindSel;
     private int panRow;
@@ -223,11 +222,11 @@ internal sealed class LoomUI : MonoBehaviour
     /// </summary>
     internal void OpenPantheon(PantheonDoor d) => OpenBindingMenu(d, null, Binding.None);
 
-    internal void OpenWorkshopBindings(Hk1BindingStand stand, Binding selected) => OpenBindingMenu(null, stand, selected);
+    internal void OpenWorkshopBindings(BindingStand stand, Binding selected) => OpenBindingMenu(null, stand, selected);
 
     internal void OpenSummary(SanctumBoard source) => OpenBindingMenu(null, null, Binding.None, source);
 
-    private void OpenBindingMenu(PantheonDoor? door, Hk1BindingStand? stand, Binding selected, SanctumBoard? summary = null)
+    private void OpenBindingMenu(PantheonDoor? door, BindingStand? stand, Binding selected, SanctumBoard? summary = null)
     {
         if (challengeOpen || challengeClosing)
         {
@@ -255,13 +254,6 @@ internal sealed class LoomUI : MonoBehaviour
             nativeOpen = nativeSession > 0;
             return;
         }
-        if (stand != null && Hk1Lobby.Active)
-        {
-            nativeSession = 0;
-            workshopMenu = new Hk1WorkshopMenu(selected, OnBindingsChanged, OnWorkshopHidden);
-            nativeOpen = true;
-            return;
-        }
         PantheonRecord? pr = null;
         if (challengePantheon != null)
             GodhomePlugin.Instance.Records.Pantheons.TryGetValue(challengePantheon.Id, out pr);
@@ -275,19 +267,12 @@ internal sealed class LoomUI : MonoBehaviour
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿门 / pantheon door {challengePantheon?.Id ?? "workshop"}{(nativeOpen ? "（原版界面 / native menu）" : "")}");
     }
 
-    private void OnWorkshopHidden()
-    {
-        challengeOpen = false;
-        nativeOpen = false;
-        FinishChallenge();
-    }
-
     private void OnBindingsChanged(Binding selected)
     {
         // 原生面板中途关闭时，简易面板接着用同一份选择。
         bindSel = selected;
         if (challengeOpen && bindingStand != null && ModeController.Instance is { State: LoomState.Lobby } mc
-            && GameManager.instance.GetSceneNameString() == (Hk1Lobby.Active ? Hk1Lobby.Workshop : Lobby.SanctumScene))
+            && GameManager.instance.GetSceneNameString() == Lobby.Scene)
         {
             mc.WorkshopBindings = selected;
             bindingStand.Refresh(selected);
@@ -373,14 +358,6 @@ internal sealed class LoomUI : MonoBehaviour
             nativeOpen = false;
             challengeClosing = true;
             closingSince = Time.unscaledTime;
-            if (workshopMenu != null)
-            {
-                if (!workshopMenu.Hide())
-                {
-                    FinishChallenge();
-                }
-                return;
-            }
             int id = nativeSession;
             if (MenuHide(() =>
                 {
@@ -399,8 +376,6 @@ internal sealed class LoomUI : MonoBehaviour
     /// <summary>收尾：还暂停、交还操作，需要的话开战。</summary>
     private void FinishChallenge()
     {
-        workshopMenu?.Dispose();
-        workshopMenu = null;
         challengeClosing = false;
         bool start = pendingStart;
         pendingStart = false;
@@ -412,7 +387,7 @@ internal sealed class LoomUI : MonoBehaviour
         challengeDoor = null;
         PantheonDef? pantheon = challengePantheon;
         challengePantheon = null;
-        Hk1BindingStand? stand = bindingStand;
+        BindingStand? stand = bindingStand;
         bindingStand = null;
         if (challengePd != null && ReferenceEquals(challengePd, PlayerData.instance))
         {
@@ -438,7 +413,7 @@ internal sealed class LoomUI : MonoBehaviour
     /// 交还雕像（门）收走的控制：还在就走它的 EnableInteraction（游戏的 ControlVersion 规则）；
     /// 连同交互组件已经销毁，就按同一条规则自己还：同一个角色、期间没有别处收走过控制才还。
     /// </summary>
-    private void ReleaseControl(Statue? s, PantheonDoor? door, Hk1BindingStand? stand)
+    private void ReleaseControl(Statue? s, PantheonDoor? door, BindingStand? stand)
     {
         StatueInteract? it = s != null ? s.Interact : null;
         PantheonDoorInteract? di = door != null ? door.Interact : null;
@@ -511,37 +486,6 @@ internal sealed class LoomUI : MonoBehaviour
         if (Time.frameCount == challengeFrame)
         {
             // 打开面板的这一帧：交互键（上）还算“刚按下”，不能当成选难度。
-            return;
-        }
-        if (workshopMenu != null)
-        {
-            try
-            {
-                if (!workshopMenu.Tick())
-                {
-                    // 正在关（玩家已经取消）时超时只是没等到关完的回调，直接收尾，不报“束缚面板用不了”（审查）。
-                    if (workshopMenu.Hiding)
-                    {
-                        AbortChallenge("workshop binding menu close timed out");
-                    }
-                    else
-                    {
-                        ShowNotice(L.Get("HALL_BINDINGS_UNAVAILABLE"), 3f, true);
-                        AbortChallenge("workshop binding menu unavailable");
-                    }
-                }
-                else if (InputHandler.Instance is { } input && input.inputActions.MenuCancel.WasPressed
-                    && UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject == null)
-                {
-                    CloseChallenge(false);
-                }
-            }
-            catch (Exception e)
-            {
-                GodhomePlugin.Log.LogError($"[Godhome] 手办屋束缚面板打不开 / workshop binding menu failed: {e}");
-                ShowNotice(L.Get("HALL_BINDINGS_UNAVAILABLE"), 3f, true);
-                AbortChallenge("workshop binding menu failed");
-            }
             return;
         }
         if (nativeOpen)

@@ -30,7 +30,7 @@ internal static class ScreenFaderTrace
 {
     private static void Prefix(UnityEngine.Color startColour, UnityEngine.Color endColour, float duration)
     {
-        if (!(DebugTools.Instance != null && DebugTools.Instance.SelfTestRunning) && !Hk1Tour.Running)
+        if (!(DebugTools.Instance != null && DebugTools.Instance.SelfTestRunning))
         {
             return;
         }

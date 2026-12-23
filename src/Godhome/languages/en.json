@@ -54,10 +54,8 @@
     "PAN_BEGIN":  "Challenge",
     "HALL_SUMMARY":  "Challenge Records",
     "HALL_BINDINGS":  "Bindings",
-    "HALL_BINDINGS_UNAVAILABLE":  "Cannot select bindings. Try again in a moment.",
     "HALL_BINDINGS_DESC":  "These bindings apply to statue challenges until you leave the hall.",
     "PAN_BINDINGS":  "Bindings",
-    "HK1_GG_SUMMARY_TITLE":  "Hall of Statues",
     "PAN_LOCKED":  "Conquer the other four Pantheons to break this seal.",
     "PAN_NONE":  "Unconquered",
     "PAN_DONE":  "Victories  {0}   Best  {1}",
@@ -90,9 +88,5 @@
     "BINDING_OPTION_TOOLS":  "Tools",
     "BINDING_OPTION_CREST":  "Crest",
     "BINDING_OPTION_DESC":  "Disable all tools or seal most crest slots. Takes effect on your next challenge.",
-    "BIND_NONE":  "None",
-    "HK1_DLG_KNIGHT_STATUE_1":  "Not bug, nor beast, nor god.",
-    "HK1_DLG_KNIGHT_STATUE_2":  "Void given form.",
-    "HK1_DLG_KNIGHT_STATUE_3":  "Void given focus.",
-    "HK1_DLG_DEFAULT":  "The inscription is worn beyond reading."
+    "BIND_NONE":  "None"
 }

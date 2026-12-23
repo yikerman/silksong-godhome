@@ -400,7 +400,7 @@ internal static class ViewInfo
         }
     }
 
-    /// <summary>一个转场门：customFade、上面和子物体上每个 FSM 的当前状态、每个状态的动作和跳转（查前作回程门谁来淡入）。</summary>
+    /// <summary>一个转场门：customFade、上面和子物体上每个 FSM 的当前状态、每个状态的动作和跳转。</summary>
     internal static string GateFsms(string gate)
     {
         var sb = new StringBuilder($"门 / gate {gate}:");

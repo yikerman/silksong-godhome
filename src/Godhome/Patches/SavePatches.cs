@@ -159,14 +159,14 @@ internal static class CreateSaveGameDataPatch
 }
 
 /// <summary>
-/// 前作神居（分支 hk1-godhome）：存档里的复活点不能是前作的场景（没有前作或插件时读档进不去），
-/// 写盘前（PreparePlayerDataForSave，SaveGame / CreateSaveGameData 经过它；GetSaveGameData 把同样的代码抄了一份、不经过它，
-/// 游戏自己不调 GetSaveGameData，只有别的模组会用。战斗中写的是换进来的快照）
-/// 把前作神居的复活点换回织忆圣所的长椅。ModeController 在读档的第一次转场中选择实际落点。
+/// 旧版存档可能残留已移除的场景。写盘前把复活点迁到圣所长椅，防止读档时载入不存在的场景。
 /// </summary>
 [HarmonyPatch(typeof(GameManager), "PreparePlayerDataForSave")]
 internal static class SaveSanitizePatch
 {
+    private static bool LegacyRoom(string? name) =>
+        name is "GG_Atrium" or "GG_Atrium_Roof" or "GG_Workshop" or "GG_Blue_Room" or "GG_Spa";
+
     private static void Postfix(GameManager __instance)
     {
         PlayerData pd = __instance.playerData;
@@ -174,21 +174,21 @@ internal static class SaveSanitizePatch
         {
             return;
         }
-        string lobby = Lobby.SanctumScene;
-        string marker = Lobby.SanctumMarker;
+        string lobby = Lobby.Scene;
+        string marker = Lobby.Marker;
         string was = "";
-        if (Hk1Lobby.IsHk1Scene(pd.respawnScene))
+        if (LegacyRoom(pd.respawnScene))
         {
             was += $" respawn {pd.respawnScene}@{pd.respawnMarkerName}";
             GodhomeSave.SetLobbyCheckpoint(pd);
         }
-        if (Hk1Lobby.IsHk1Scene(pd.tempRespawnScene))
+        if (LegacyRoom(pd.tempRespawnScene))
         {
             was += $" temp {pd.tempRespawnScene}@{pd.tempRespawnMarker}";
             pd.tempRespawnScene = "";
             pd.tempRespawnMarker = "";
         }
-        if (Hk1Lobby.IsHk1Scene(pd.nonLethalRespawnScene))
+        if (LegacyRoom(pd.nonLethalRespawnScene))
         {
             was += $" non-lethal {pd.nonLethalRespawnScene}@{pd.nonLethalRespawnMarker}";
             pd.nonLethalRespawnScene = lobby;

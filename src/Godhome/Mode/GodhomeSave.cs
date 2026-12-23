@@ -139,13 +139,12 @@ internal static class GodhomeSave
     }
 
     /// <summary>
-    /// 复活点设回织忆圣所的长椅（本作的场景）。新建存档、写盘前换掉前作场景的复活点（SaveSanitizePatch）、
-    /// 读档接管、坐前作大厅的长椅（Hk1SaveBench）都用它：游戏存档里永远不留前作的场景名。
+    /// 模式存档始终使用本作长椅作为复活点。
     /// </summary>
     internal static void SetLobbyCheckpoint(PlayerData pd)
     {
-        pd.respawnScene = Lobby.SanctumScene;
-        pd.respawnMarkerName = Lobby.SanctumMarker;
+        pd.respawnScene = Lobby.Scene;
+        pd.respawnMarkerName = Lobby.Marker;
         // 1 = 在长椅上醒来（HeroController.cs:7215）。
         pd.respawnType = 1;
     }

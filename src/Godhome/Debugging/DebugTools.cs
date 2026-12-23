@@ -38,7 +38,7 @@ internal sealed partial class DebugTools : MonoBehaviour
     /// </summary>
     internal bool InvincibleActive => weSetInvincible || CheatManager.Invincibility != CheatManager.InvincibilityStates.Off;
 
-    /// <summary>自检要大黄蜂真的挨打、死一次时打开（前作巡视的“战斗中死亡”）：这期间不开调试无敌。</summary>
+    /// <summary>需要测量实际伤害时暂停调试无敌。</summary>
     internal static bool AllowHeroDamage { get; set; }
 
     /// <summary>自动读档这一步结束了（读了，或者被拒绝了）。</summary>
@@ -58,7 +58,7 @@ internal sealed partial class DebugTools : MonoBehaviour
     /// 自检协程的心跳：连续 600 帧、而且 10 秒（真实时间）都没有心跳，才当协程已经停了：
     /// 停掉它、清掉 SelfTestRunning（无敌随之关闭），换一个编号，旧协程就算醒来也不再动手（Codex 审查 #11）。
     /// 只按时间算，游戏切到后台再回来会误判（Codex 复审）；只按帧数算，帧率很高时（实测约 700 帧/秒）
-    /// 嵌套着跑、几秒不报心跳的长步骤（温泉休息点的浮水检查要 2.5 秒）不到 1 秒就被误停。两样都超才算。
+    /// 嵌套着跑、几秒不报心跳的长步骤不到 1 秒就被误停。两样都超才算。
     /// </summary>
     private int selfTestBeatFrame;
     private float selfTestBeatTime;
@@ -108,7 +108,6 @@ internal sealed partial class DebugTools : MonoBehaviour
         }
         selfTestRun++;
         SelfTestRunning = false;
-        Hk1Battle.SetShotDir(null);
     }
 
     private static bool DebugOn => GodhomeConfig.DebugMode.Value;
@@ -140,7 +139,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         {
             return;
         }
-        if (SelfTestRunning || Hk1Tour.Running)
+        if (SelfTestRunning)
         {
             // 调试：整屏淡入淡出（Screen Fader）的状态每变一次记一行（查万神殿打完回门前一直黑）。
             PlayMakerFSM? sf = GameManager.instance != null ? GameManager.instance.screenFader_fsm : null;
@@ -730,45 +729,6 @@ internal sealed partial class DebugTools : MonoBehaviour
             }
             return;
         }
-        // 前作神居巡视：和长廊巡视一样只在自动读档的槽里、只跑一次。
-        if (GodhomeConfig.DebugHk1Tour.Value && autoLoadedSlot > 0 && gm.profileID == autoLoadedSlot
-            && !autoSelfTestDone && !SelfTestRunning && !Hk1Tour.Running && playing && Allowed())
-        {
-            if (playingSince < 0)
-            {
-                playingSince = Time.unscaledTime;
-            }
-            if (Time.unscaledTime - playingSince > 6f)
-            {
-                autoSelfTestDone = true;
-                StartCoroutine(Hk1Tour.Run(this));
-            }
-            return;
-        }
-        // 前作场景试验：和巡视一样只在自动读档的槽里、只跑一次；只在神居存档里跑（普通存档进前作场景，
-        // 复活点保护、存档清洗都不管它，前作的复活触发器会把普通存档的复活点写成前作场景，Codex 审查）。
-        if (!string.IsNullOrWhiteSpace(GodhomeConfig.DebugHk1Probe.Value) && autoLoadedSlot > 0 && gm.profileID == autoLoadedSlot
-            && !autoSelfTestDone && !SelfTestRunning && !Hk1Probe.Running && playing && Allowed()
-            && ModeController.Instance != null && ModeController.Instance.InMode)
-        {
-            if (playingSince < 0)
-            {
-                playingSince = Time.unscaledTime;
-            }
-            if (Time.unscaledTime - playingSince > 6f)
-            {
-                autoSelfTestDone = true;
-                if (Hk1Probe.Available)
-                {
-                    StartCoroutine(Hk1Probe.Run(this));
-                }
-                else
-                {
-                    GodhomePlugin.Log.LogWarning("[Godhome] 前作场景试验需要 UnitySceneRepacker 插件 / the hk1 probe needs the UnitySceneRepacker plugin");
-                }
-            }
-            return;
-        }
         // 自动自检：只在确认读进来的正是自动读档的那个槽时开始，而且只开一次。
         if (GodhomeConfig.DebugAutoSelfTest.Value && autoLoadedSlot > 0 && gm.profileID == autoLoadedSlot
             && !autoSelfTestDone && !SelfTestRunning && playing)
@@ -989,91 +949,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         Beat();
     }
 
-    /// <summary>温泉里前作场景控制器下面那些 FSM（梦境进场 Dream Entry、回程 Dream Return……）现在的状态。</summary>
-    private static string SpaEntryState() => "温泉控制器 / spa controller FSMs: " + string.Join("，",
-        UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-            .Where(p => p != null && p.gameObject.scene.name == Hk1Lobby.Spa && FsmDump.PathOf(p.transform).StartsWith("Boss Scene Controller", StringComparison.Ordinal))
-            .Select(p => $"{FsmDump.PathOf(p.transform)}|{p.FsmName}={p.ActiveStateName}{(p.enabled && p.gameObject.activeInHierarchy ? "" : "(off)")}"));
-
-    /// <summary>现在看得见的交互提示上写的字（丝之歌的 PromptMarker 用的是 TMProOld）。</summary>
-    private static string[] VisiblePrompts() => UnityEngine.Object.FindObjectsByType<PromptMarker>(FindObjectsSortMode.None)
-        .Where(m => m != null && m.isActiveAndEnabled && m.IsVisible)
-        .Select(m => m.GetComponentInChildren<TMProOld.TMP_Text>(true)?.text ?? "-").ToArray();
-
     /// <summary>
-    /// 温泉里前作的长椅（Bench Control）照玩家坐一次：走到长椅前看提示，按上坐下，截图，按跳起身。
-    /// 核对：大黄蜂有长椅要的动画；坐下了；起来后能动、能暂停、重力和刚体还原、没歪着；复活点没被改（Hk1Spa.Prepare 关了 Set Respawn）。
-    /// </summary>
-    private IEnumerator SpaBenchTest(string shot, List<string> shots)
-    {
-        HeroController hc = HeroController.instance;
-        PlayerData pd = PlayerData.instance;
-        PlayMakerFSM? bench = UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
-            .FirstOrDefault(f => f.FsmName == "Bench Control" && f.gameObject.scene.name == Hk1Lobby.Spa);
-        Check("温泉的长椅 / spa bench", bench != null && hc != null, bench != null ? $"{FsmDump.PathOf(bench.transform)}，{bench.ActiveStateName}" : "没找到 Bench Control / not found");
-        if (bench == null || hc == null)
-        {
-            yield break;
-        }
-        string Respawn() => $"{pd.respawnScene}@{pd.respawnMarkerName} type {pd.respawnType}";
-        string respawnBefore = Respawn();
-        bool? setRespawn = bench.FsmVariables.FindFsmBool("Set Respawn")?.Value;
-        tk2dSpriteAnimator? anim = hc.GetComponent<tk2dSpriteAnimator>();
-        string[] clips = { "Sit", "Get Off", "Sit Fall Asleep", "Wake To Sit", "Idle" };
-        string missing = string.Join(",", clips.Where(c => anim == null || anim.Library == null || anim.Library.GetClipByName(c) == null));
-        Check("长椅要的动画大黄蜂都有 / hero has the bench clips", missing.Length == 0, missing.Length == 0 ? string.Join(",", clips) : "缺 / missing " + missing);
-
-        // 走到长椅前（站到长椅正下方的地面上），等 FSM 进 In Range。
-        Vector3 bp = bench.transform.position;
-        RaycastHit2D hit = Physics2D.Raycast(new Vector2(bp.x, bp.y + 2f), Vector2.down, 25f, 1 << 8);
-        Sanctum.StandAt(hc, bp.x, hit.collider != null ? hit.point.y : bp.y - 1f);
-        yield return Wait(1.2f);
-        yield return WaitFor(() => bench.ActiveStateName == "In Range", 4f);
-        yield return Wait(0.6f);
-        string key = Hk1ShowPrompt.PromptKey("Rest").ToUpperInvariant();
-        string want = TeamCherry.Localization.Language.Has(key, "Prompts") ? TeamCherry.Localization.Language.Get(key, "Prompts") : "?";
-        string[] shownAll = VisiblePrompts();
-        Check("长椅的提示 / bench prompt", bench.ActiveStateName == "In Range" && shownAll.Length == 1 && shownAll[0] == want,
-            $"显示 / shows \"{string.Join("|", shownAll)}\"，要 / want \"{want}\"，{bench.ActiveStateName}，人在 / hero at {hc.transform.position}，长椅 / bench {bp}");
-        yield return Shots.Capture(shot + "-0-bench-prompt.jpg", shots);
-        if (bench.ActiveStateName != "In Range")
-        {
-            yield break;
-        }
-
-        // 照玩家按上：FSM 里 ListenForUp 收到上键发的就是 UP PRESSED。
-        int hpBefore = pd.health, blueBefore = pd.healthBlue;
-        pd.ShellShards = 17;
-        bench.SendEvent("UP PRESSED");
-        yield return WaitFor(() => bench.ActiveStateName == "Resting", 8f);
-        yield return Wait(1f);
-        Check("坐上长椅 / sat on the bench", bench.ActiveStateName == "Resting" && pd.atBench && !hc.acceptingInput && Mathf.Abs(hc.transform.position.x - bp.x) < 1f,
-            $"{bench.ActiveStateName}，atBench {pd.atBench}，能动 / input {hc.acceptingInput}，动画 / clip {anim?.CurrentClip?.name ?? "-"}，人在 / hero at {hc.transform.position}，"
-            + $"血 / hp {pd.health}/{pd.CurrentMaxHealth}，Set Respawn {(setRespawn.HasValue ? setRespawn.Value.ToString() : "-")}");
-        Check("休息点长椅补满甲壳碎片 / spa bench refills shards", pd.ShellShards == GodhomeResources.FullShards, pd.ShellShards.ToString());
-        // 温泉长椅照规矩回满血、清蓝血：前作 Bench Control 的 Rest Burst 调 HeroController.MaxHealth，坐下前满不满血都一样
-        // （审查担心先泡满再坐能留着蓝血又补满药液）。连战测试在上一场赢了以后给过 2 格蓝血，带到这里。
-        Check("温泉长椅回满血、清蓝血 / spa bench heals to full and clears blue", pd.health == pd.CurrentMaxHealth && pd.healthBlue == 0,
-            $"血 / hp {hpBefore}→{pd.health}/{pd.CurrentMaxHealth}，蓝血 / blue {blueBefore}→{pd.healthBlue}");
-        yield return Shots.Capture(shot + "-0-bench-sit.jpg", shots);
-
-        // 起身：前作 Resting 里跳、攻击、上、下都发 GET UP。
-        bench.SendEvent("GET UP");
-        yield return WaitFor(() => hc.acceptingInput && !pd.atBench && bench.ActiveStateName is "Idle" or "In Range", 6f);
-        yield return Wait(0.6f);
-        Rigidbody2D? rb = hc.Body;
-        float tilt = Mathf.Abs(Mathf.DeltaAngle(hc.transform.eulerAngles.z, 0f));
-        Check("从长椅起来 / got up", hc.acceptingInput && !pd.atBench && !pd.disablePause && rb != null && rb.bodyType == RigidbodyType2D.Dynamic && rb.gravityScale > 0f && tilt < 0.5f,
-            $"{bench.ActiveStateName}，atBench {pd.atBench}，disablePause {pd.disablePause}，能动 / input {hc.acceptingInput}，"
-            + $"刚体 / body {(rb != null ? rb.bodyType.ToString() : "-")}，重力 / gravity {(rb != null ? rb.gravityScale : -1f):0.##}，歪 / tilt {tilt:0.##}，动画 / clip {anim?.CurrentClip?.name ?? "-"}");
-        yield return Shots.Capture(shot + "-0-bench-up.jpg", shots);
-        string respawnAfter = Respawn();
-        Check("长椅没改复活点 / the bench left the respawn alone", respawnAfter == respawnBefore, $"之前 / before {respawnBefore}，之后 / after {respawnAfter}");
-    }
-
-    /// <summary>
-    /// 大厅的长椅坐下要回丝、补工具（0.12.2，玩家反馈“只有温泉的椅子会回复灵丝和工具，神居的不会”）。
-    /// 前作神居的房间里是前作长椅（PantheonRestBench 在大厅状态下补），没有前作时是织忆圣所里本作的长椅（原版 Eva Heal、碎片补工具）。
     /// 先把丝清空、一件装备着的自动补充工具用光，走到这个房间的长椅前，照玩家按上坐下，等丝和那件工具回满，截图，起身。
     /// </summary>
     private IEnumerator LobbyBenchTest(string shot, List<string> shots)
@@ -1112,7 +988,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         Check("坐下前丝和工具清空 / silk and a tool emptied before sitting", pd.silk == 0 && tool != null && Left() == 0,
             $"{before}，纹章 / crest {pd.CurrentCrestID}");
 
-        // 走到长椅前（站到长椅正下方的地面上）。前作长椅进 In Range 才听上键，本作长椅在 Idle 就听。
+        // 走到长椅前（站到长椅正下方的地面上）。长椅在 Idle 就接收上键。
         Vector3 bp = bench.transform.position;
         RaycastHit2D hit = Physics2D.Raycast(new Vector2(bp.x, bp.y + 2f), Vector2.down, 25f, 1 << 8);
         Sanctum.StandAt(hc, bp.x, hit.collider != null ? hit.point.y : bp.y - 1f);
@@ -1945,17 +1821,13 @@ internal sealed partial class DebugTools : MonoBehaviour
         float timeout = Mathf.Max(10f, GodhomeConfig.SelfTestStepTimeout.Value);
         string? abort = null;
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿自检开始 / pantheon self-test started: {p.Id}（{p.Bosses.Count} 场，束缚 / bindings {Bindings.Describe(bindings)}{(abortAt > 0 ? $"，第 {abortAt} 场放弃 / abandon at fight {abortAt}" : "")}）");
-        // 前作神居当大厅时（Hk1Lobby.Active）没有圣所：大厅就绪看 Lobby.Ready，门前的走动和挑战界面由前作巡视（Hk1Tour）测，这里直接开始连战。
-        bool hk1 = Hk1Lobby.Active;
-        // 前作的连战转场：每种放到一半截一张（tr-in / tr-out / tr-final.jpg）。
-        Hk1Battle.SetShotDir(shotDir);
         void LogDoorView(string when)
         {
             HeroController? h = HeroController.SilentInstance;
             Camera? cam = GameCameras.instance != null ? GameCameras.instance.mainCamera : null;
             GodhomePlugin.Log.LogInfo($"[Godhome]   画面 / view door {when}: hero={(h != null ? $"({h.transform.position.x:0.0}, {h.transform.position.y:0.0}) input={h.acceptingInput} relinquished={h.controlReqlinquished} inPos={h.isHeroInPosition}" : "-")} "
                 + $"camera={(cam != null ? $"({cam.transform.position.x:0.0}, {cam.transform.position.y:0.0})" : "-")} cover={LoomUI.Instance?.CoverAlpha:0.00} result={LoomUI.Instance?.ResultBusy} "
-                + $"{ViewInfo.CameraLuma()} {ViewInfo.HudOpaque()} {ViewInfo.GateFsms(Hk1Lobby.ReturnTo(ModeController.DoorSpot(p.Id))?.Gate ?? "-")} {ViewInfo.Darkness()}；{ViewInfo.Covering(8)}；{ViewInfo.Canvases()}");
+                + $"{ViewInfo.CameraLuma()} {ViewInfo.HudOpaque()} {ViewInfo.Darkness()} {ViewInfo.Covering(8)} {ViewInfo.Canvases()}");
         }
         bool LobbyReady() => mc.State == LoomState.Lobby && Lobby.Ready && LoomUI.Instance != null && LoomUI.Instance.CoverAlpha < 0.02f
             && HeroController.SilentInstance != null && HeroController.SilentInstance.acceptingInput && !HeroController.SilentInstance.controlReqlinquished;
@@ -1966,7 +1838,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         }
         if (abort == null)
         {
-            yield return WaitFor(() => mc.State == LoomState.Lobby && (hk1 ? Lobby.Ready : Sanctum.Built) && LoomUI.Instance != null && LoomUI.Instance.CoverAlpha < 0.02f, 90f);
+            yield return WaitFor(() => mc.State == LoomState.Lobby && Lobby.Ready && LoomUI.Instance != null && LoomUI.Instance.CoverAlpha < 0.02f, 90f);
             ToolReminderCheck.Run(Check);
             foreach (int fps in new[] { 60, 120 })
             {
@@ -1995,16 +1867,6 @@ internal sealed partial class DebugTools : MonoBehaviour
                 HeroController? hh = HeroController.SilentInstance;
                 abort = $"大厅没准备好 / lobby not ready (state={mc.State}, built={Sanctum.Built}, busy={Sanctum.Busy}, cover={LoomUI.Instance?.CoverAlpha:0.00}, atBench={PlayerData.instance.atBench}, input={hh?.acceptingInput}, relinquished={hh?.controlReqlinquished})";
             }
-        }
-        // 开着前作神居、前作和打包插件都在：大厅必须是前作神居（打包失败时会退回织忆圣所，其余检查照样能过，这里要报出来）。
-        // 0.22.0 起没装前作的人也有打包插件，所以还要看找不找得到前作。
-        if (abort == null && GodhomeConfig.Hk1Enabled.Value && Hk1Probe.Available && Hk1Probe.FindGame() != null)
-        {
-            Check("大厅是前作神居 / the lobby is the hk1 godhome", hk1, hk1 ? GameManager.instance.GetSceneNameString() : $"没用上 / not in use: {Hk1Assets.Failure}");
-        }
-        if (abort == null && (hk1 || Hk1Battle.BundleFits))
-        {
-            Check("前作连战转场特效 / hk1 battle transitions", Hk1Battle.Usable, Hk1Battle.Usable ? Hk1Battle.PrefabName : Hk1Battle.Failure);
         }
         PantheonRecord before = GodhomePlugin.Instance.Records.Pantheon(p.Id);
         int attemptsBefore = before.Attempts, clearsBefore = before.Clears;
@@ -2035,71 +1897,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         }
 
         // 1. 前厅：从圣所的丝门走过去，每扇门前截图。
-        if (abort == null && hk1)
-        {
-            yield return Shots.Capture(Path.Combine(shotDir, "00-hk1-lobby.jpg"), junk);
-            yield return WaitFor(() => !SaveGuard.SaveQueueBusy(), 15f);
-            // 照玩家：这扇门开着、就在这间房里时，走到门前按上，在前作的挑战界面里套束缚、按开始。
-            // 前作的门 FSM 会记下“从这扇门出去”，打完回来时回程门上的 FSM（Boss Sequence Finish）才放出门动画、淡入；
-            // 直接 StartPantheon 的回来时没人淡入（自检里看到过整屏黑，靠 ModeController 的兜底淡入）。门锁着、不在这间房才直接开始。
-            BossSequenceDoor? hd = UnityEngine.Object.FindObjectsByType<BossSequenceDoor>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
-                .FirstOrDefault(d => Hk1Doors.DefOf(d)?.Id == p.Id && d.gameObject.scene.name == GameManager.instance.GetSceneNameString());
-            Transform? inspect = hd != null && hd.unlockedSet != null && hd.unlockedSet.activeInHierarchy ? hd.unlockedSet.transform.Find("Inspect") : null;
-            PlayMakerFSM? npc = inspect != null ? inspect.GetComponents<PlayMakerFSM>().FirstOrDefault(f => f.FsmName == "npc_control") : null;
-            if (hd != null && npc != null)
-            {
-                GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿自检：大厅是前作神居，走前作的门 / pantheon self-test: hk1 lobby, going through the hk1 door {hd.name}");
-                RaycastHit2D hit = Physics2D.Raycast(new Vector2(hd.transform.position.x, hd.transform.position.y + 2f), Vector2.down, 25f, 1 << 8);
-                Sanctum.StandAt(HeroController.instance, hd.transform.position.x, hit.collider != null ? hit.point.y : hd.transform.position.y - 1f);
-                yield return Wait(1.2f);
-                yield return WaitFor(() => npc.ActiveStateName == "In Range", 4f);
-                // 门前的交互提示：前作这里写的是 Challenge（丝之歌 Prompts 表里有），不能是“交谈”。截一张连界面的图看。
-                yield return Wait(0.6f);
-                {
-                    string want = TeamCherry.Localization.Language.Has("CHALLENGE", "Prompts") ? TeamCherry.Localization.Language.Get("CHALLENGE", "Prompts") : "?";
-                    // “交谈”在丝之歌的 Prompts 表里是 SPEAK（InteractableBase.PromptLabels.Speak）。
-                    string talk = TeamCherry.Localization.Language.Has("SPEAK", "Prompts") ? TeamCherry.Localization.Language.Get("SPEAK", "Prompts") : "?";
-                    string[] shownAll = VisiblePrompts();
-                    string shown = string.Join("|", shownAll);
-                    Check("门前的提示 / door prompt", shownAll.Length == 1 && shown == want,
-                        $"显示 / shows \"{shown}\"（{shownAll.Length} 个 / prompts），要 / want \"{want}\"（交谈 / talk = \"{talk}\"），npc_control {npc.ActiveStateName}，Prompt Name \"{npc.FsmVariables.FindFsmString("Prompt Name")?.Value}\"");
-                    yield return Shots.Capture(Path.Combine(shotDir, "05-door-prompt.jpg"), junk);
-                }
-                npc.SendEvent("UP PRESSED");
-                BossDoorChallengeUI? ui = null;
-                yield return WaitFor(() => (ui = UnityEngine.Object.FindObjectsByType<BossDoorChallengeUI>(FindObjectsSortMode.None).FirstOrDefault(u => u.isActiveAndEnabled)) != null, 6f);
-                Check("前作门前的挑战界面 / hk1 door challenge UI", ui != null, $"npc_control {npc.ActiveStateName}");
-                if (ui != null)
-                {
-                    yield return Wait(2f);
-                    BossDoorChallengeUIBindingButton[] buttons = { ui.boundNailButton, ui.boundHeartButton, ui.boundCharmsButton, ui.boundSoulButton };
-                    Binding[] order = { Binding.Needle, Binding.Mask, Binding.Charm, Binding.Silk };
-                    for (int i = 0; i < 4; i++)
-                    {
-                        if ((bindings & order[i]) != 0 && buttons[i] != null && !buttons[i].Selected)
-                        {
-                            buttons[i].OnSubmit(null);
-                            yield return Wait(0.4f);
-                        }
-                    }
-                    yield return Shots.Capture(Path.Combine(shotDir, "10-panel.jpg"), junk);
-                    ui.Begin();
-                }
-                yield return WaitFor(() => mc.Run != null || mc.State != LoomState.Lobby, 20f);
-            }
-            else
-            {
-                GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿自检：大厅是前作神居，门锁着或不在这间房，直接开始 / pantheon self-test: hk1 lobby, the door is locked or elsewhere; starting the run directly（{GameManager.instance.GetSceneNameString()}）");
-                mc.StartPantheon(p, bindings, ignoreLock: true);
-                yield return WaitFor(() => mc.Run != null || mc.State != LoomState.Lobby, 8f);
-            }
-            Check("开始连战 / run started", mc.Run != null && mc.Run.Def == p && mc.Run.Bindings == bindings, mc.Run?.ToString() ?? $"state={mc.State}");
-            if (mc.Run == null)
-            {
-                abort = "没开始连战 / run did not start";
-            }
-        }
-        else if (abort == null)
+        if (abort == null)
         {
             HeroController hero = HeroController.instance;
             Sanctum.StandAt(hero, Sanctum.HubAtriumGateX, Sanctum.FloorY);
@@ -2139,12 +1937,25 @@ internal sealed partial class DebugTools : MonoBehaviour
         }
 
         // 2. 门前的面板：套上束缚，按“开始”。
-        PantheonDoor? door = abort == null && !hk1 ? Sanctum.FindDoor(p.Id) : null;
-        if (abort == null && !hk1 && (door == null || door.Locked || door.Interact == null))
+        PantheonDoor? door = abort == null ? Sanctum.FindDoor(p.Id) : null;
+        if (abort == null && (door == null || door.Interact == null))
         {
-            abort = door == null ? "找不到门 / door not found" : "门被封着 / door locked";
+            abort = "找不到门 / door not found";
         }
-        if (abort == null && !hk1)
+        if (abort == null && door!.Locked)
+        {
+            // 自检不写战绩，在新测试档里无法靠前四殿的自检解锁第五殿。
+            yield return WaitFor(() => !SaveGuard.SaveQueueBusy(), 15f);
+            if (SelfTestPrivileged)
+            {
+                mc.StartPantheon(p, bindings);
+            }
+            if (mc.Run?.Def != p || !mc.Run.Assisted)
+            {
+                abort = "无法开始辅助自检 / could not start an assisted test";
+            }
+        }
+        else if (abort == null)
         {
             Sanctum.StandAt(HeroController.instance, door!.X - 1f, door.Floor);
             yield return Wait(1f);
@@ -2226,40 +2037,12 @@ internal sealed partial class DebugTools : MonoBehaviour
             if (mc.State == LoomState.Rest)
             {
                 rested = true;
-                if (hk1)
-                {
-                    // 温泉到了以后的画面：前作转场揭开后界面镜头上不该还盖着白光。0.3、1.2 秒记一下样子（查间歇的白屏），2.5 秒时判。
-                    yield return Wait(0.3f);
-                    GodhomePlugin.Log.LogInfo($"[Godhome]   温泉画面 +0.3s / spa view: 界面镜头画到 / hud drawn {ViewInfo.HudCover()}%；{ViewInfo.HudOpaque(6)}；{Hk1Battle.Describe()}；{SpaEntryState()}");
-                    yield return Wait(0.9f);
-                    GodhomePlugin.Log.LogInfo($"[Godhome]   温泉画面 +1.2s / spa view: 界面镜头画到 / hud drawn {ViewInfo.HudCover()}%；{ViewInfo.HudOpaque(6)}；{Hk1Battle.Describe()}；{SpaEntryState()}");
-                    yield return Wait(1.3f);
-                }
-                else
-                {
-                    yield return Wait(2.5f);
-                }
+                yield return Wait(2.5f);
                 PlayerData rpd = PlayerData.instance;
                 Check("休息点织针等级 / needle at rest", rpd.nailUpgrades == runNeedle, $"{rpd.nailUpgrades}/{runNeedle}");
-                // 前作温泉保留连战血量；温泉用不了、退回备用长椅房间时照样到场回满（审查）。
-                int expectedHealth = GameManager.instance.GetSceneNameString() == Hk1Lobby.Spa ? carried : rpd.CurrentMaxHealth;
+                int expectedHealth = rpd.CurrentMaxHealth;
                 Check($"休息点 / rest stop before {b.Id}", rpd.health == expectedHealth, $"{GameManager.instance.GetSceneNameString()}，hp {rpd.health}/{rpd.CurrentMaxHealth}，束缚 / bindings {Bindings.Describe(Bindings.Active)}");
-                if (hk1)
-                {
-                    // 前作神居：休息点照前作是温泉。
-                    Check($"休息点是前作温泉 / rest stop is {Hk1Lobby.Spa}", GameManager.instance.GetSceneNameString() == Hk1Lobby.Spa,
-                        $"{GameManager.instance.GetSceneNameString()}，人在 / hero at {HeroController.instance.transform.position}，能动 / input {HeroController.instance.acceptingInput}，{ViewInfo.CameraLuma()}");
-                    int hudCover = ViewInfo.HudCover();
-                    Check("温泉的画面没被盖住 / spa view not covered", hudCover >= 0 && hudCover < 50,
-                        $"界面镜头画到 / hud drawn {hudCover}%；{ViewInfo.HudOpaque(6)}；{Hk1Battle.Describe()}；{SpaEntryState()}");
-                }
                 yield return Shots.Capture(shot + "-0-rest.jpg", row.Shots);
-                if (hk1 && GameManager.instance.GetSceneNameString() == Hk1Lobby.Spa)
-                {
-                    // 浮水检查前后十几秒，里面不报心跳：包一层 Beating（第三十三轮 p2 自检在这里被心跳看门狗停掉过）。
-                    yield return Beating(SpringFloatCheck.Run("温泉休息点 / spa rest stop", "spa", Check, n => Shots.Capture(shot + "-0-" + n + ".jpg", row.Shots)));
-                    yield return SpaBenchTest(shot, row.Shots);
-                }
                 // 像玩家在长椅上那样换个纹章（第一次休息点换一次），看之后每一场都还是它。
                 if (expectCrest == null)
                 {
@@ -2271,26 +2054,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                     EquipPearlForTest();
                 }
                 expectGear = RunGear.Copy(PlayerData.instance);
-                if (GameManager.instance.GetSceneNameString() == Hk1Lobby.Spa)
-                {
-                    // 从场景里的右门触发真实碰撞。直接 DebugLeaveRest 会掩盖出口没有目的地的问题。
-                    TransitionPoint? exit = TransitionPoint.TransitionPoints.FirstOrDefault(t =>
-                        t != null && t.gameObject.scene.name == Hk1Lobby.Spa && t.name == "right1" && t.isActiveAndEnabled);
-                    Collider2D? trigger = exit != null ? exit.GetComponent<Collider2D>() : null;
-                    if (trigger == null || !trigger.enabled || !trigger.isTrigger)
-                    {
-                        abort = row.Note = "温泉右出口没有可用的碰撞触发器 / no active trigger at GG_Spa right1";
-                        break;
-                    }
-                    HeroController hero = HeroController.instance;
-                    hero.FaceRight();
-                    Vector3 center = trigger.bounds.center;
-                    Sanctum.StandAt(hero, center.x, center.y - 0.5f);
-                }
-                else
-                {
-                    mc.DebugLeaveRest();
-                }
+                mc.DebugLeaveRest();
                 yield return WaitFor(() => mc.State is LoomState.Fight or LoomState.Lobby || !Allowed(), timeout + 30f);
             }
             GameManager gm = GameManager.instance;
@@ -2591,17 +2355,6 @@ internal sealed partial class DebugTools : MonoBehaviour
             // 等的时间要盖过运行时的兜底回程（ModeController.WonTimeout），不然兜底能正常走的也报卡住（Codex 审查 0.9.0 #13）。
             // 等的同时看倒下后还有没有活着的本体（和单场一样，Codex 审查 0.9.0 第二轮 #10）；胜利转场已经走了的看不到，写 N/A。
             var cleanWatch = new CleanWatch(hadHms);
-            if (!advanced && SparRangeBosses.Contains(b.Id) && Hk1Battle.Usable && Allowed())
-            {
-                cleanWatch.Sample(mc, b);
-                yield return SparOutroHit(mc, fightNo);
-                // 后续的换场缚丝、红血和蓝血检查都以白幕踩刺后的实际数值为准。
-                if (mc.State == LoomState.Won && mc.FightSerial == fightNo && Allowed())
-                {
-                    carried = pd.health;
-                    blueSet = pd.healthBlue + gm.QueuedBlueHealth;
-                }
-            }
             yield return WaitFor(() =>
             {
                 cleanWatch.Sample(mc, b);
@@ -2688,7 +2441,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         }
         if (abort == null && p.Bosses.Count > 0)
         {
-            // 从门直接进的第一场上面那项不查（i > 0）。前作的门转场前设了“进场不接输入”，0.10.6 以前没清，第一场落地后一直动不了。
+            // 从门直接进的第一场上面那项不查（i > 0）。
             float first = ArrivalWatch.ControlAfter(p.Bosses[0].Id);
             Check("第一场落地后能操作 / control at the first fight", first >= 0f,
                 $"{p.Bosses[0].Id}：落地后 / after landing {(float.IsNaN(first) ? "没记到 / not measured" : first >= 0f ? first.ToString("0.00") + " 秒 / s" : $"{ArrivalWatch.Window:0} 秒内一直没有 / none within {ArrivalWatch.Window:0} s")}");
@@ -2697,7 +2450,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         // 4. 回到门前：结算（完成时）、记录、束缚解开。
         if (abort == null)
         {
-            yield return WaitFor(() => mc.State == LoomState.Lobby && (hk1 ? Lobby.Ready : Sanctum.Built), 90f);
+            yield return WaitFor(() => mc.State == LoomState.Lobby && Lobby.Ready, 90f);
             Check("回到大厅 / back in the lobby", mc.State == LoomState.Lobby, $"state={mc.State}");
             if (expectCrest != null)
             {
@@ -2757,18 +2510,6 @@ internal sealed partial class DebugTools : MonoBehaviour
                 }
                 yield return WaitFor(LobbyReady, 10f);
             }
-            if (hk1)
-            {
-                // 前作的门：回大厅时从这扇门前的回程门进来（ModeController 的 returnStatue = DoorSpot），死亡复活点也放在那里。
-                (string Scene, string Gate)? want = Hk1Lobby.ReturnTo(ModeController.DoorSpot(p.Id));
-                string here = GameManager.instance.GetSceneNameString();
-                string marker = Hk1Lobby.DeathReturnPrefix + ModeController.DoorSpot(p.Id);
-                GameObject? m = want != null && here == want.Value.Scene
-                    ? UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects().FirstOrDefault(g => g.name == marker) : null;
-                float dm = m != null ? Vector2.Distance(m.transform.position, HeroController.instance.transform.position) : -1f;
-                Check("站回门前 / back at the door", dm >= 0f && dm < 4f, $"{here}，要 / want {want?.Scene}@{want?.Gate}，离门 / from the door {dm:0.0}");
-            }
-            else
             {
                 PantheonDoor? back = Sanctum.FindDoor(p.Id);
                 float hx = HeroController.instance.transform.position.x;
@@ -2834,7 +2575,6 @@ internal sealed partial class DebugTools : MonoBehaviour
         ArrivalWatch.Summary();
         bool quit = abort == null && GodhomeConfig.DebugQuitAfterSelfTest.Value;
         SelfTestRunning = false;
-        Hk1Battle.SetShotDir(null);
         selfTestRoutine = null;
         if (quit)
         {

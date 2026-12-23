@@ -7,7 +7,7 @@
 #   2. 找到《空洞骑士：丝之歌》的游戏文件夹（Steam 自动找；找到不止一份会列出来让你选；找不到会让你粘贴路径；也可以用 -GameDir 指定）。
 #   3. 先检查完、把要下载的都下好，再动游戏文件夹：
 #      没装 BepInEx 5 的，从 Thunderstore 下载 BepInExPack_Silksong 装进游戏文件夹（只加 BepInEx 自己的文件，不改游戏原文件）；
-#      缺前置插件 DataManager、I18N、UnitySceneRepacker 的，下载放进 BepInEx\plugins。没有《空洞骑士》也装这三个。
+#      从 Thunderstore 补齐 DataManager 和 I18N，放进 BepInEx\plugins。
 #   4. 织忆圣所和前置插件都是整个文件夹换：先复制到暂存区、核对，再把旧的整个挪开、新的挪进去；中途失败就换回旧的，不会留下半个。
 #      旧版本留下的多余文件一起清掉；旧文件夹里有不认识的文件（别的东西放在这里）时，旧文件夹整个留在备份里。
 #   5. 游戏里别处还有织忆圣所的旧副本（以前手动装的、把压缩包解压进了 plugins 的），问你以后挪到备份文件夹（不删除）。
@@ -20,8 +20,6 @@
 # 参数：
 #   -GameDir <路径>   游戏文件夹（有 Hollow Knight Silksong.exe 的那个）
 #   -Uninstall        卸载：删已知的织忆圣所目录（Godhome / local-Godhome / passionsugar-Godhome）及缓存；其他位置的副本单独询问（绝不删 plugins 根目录）
-#   -NoRepacker       只用现成的 UnitySceneRepacker，缺少或版本太旧就停止
-#   -WithRepacker     兼容旧命令，默认就会装 UnitySceneRepacker
 #   -NoDownload       不联网：必需的东西缺了就停下来告诉你（什么都不改）
 #   -PackageDir <路径> 前置插件的 zip 已经下好放在这里（文件名 作者-名字-版本.zip，和 Thunderstore 下载的一样）；
 #                     不指定时也会看安装脚本旁边有没有
@@ -30,8 +28,6 @@
 param(
     [string]$GameDir,
     [switch]$Uninstall,
-    [switch]$NoRepacker,
-    [switch]$WithRepacker,
     [switch]$NoDownload,
     [string]$PackageDir,
     [switch]$Yes
@@ -77,12 +73,6 @@ $Deps = @(
     @{
         Ns = 'silksong_modding'; Name = 'I18N'; Version = '1.1.1'; Dll = 'Silksong.I18N.dll'
         Sha256 = 'b189681dda159edd8d8cabd5a71bc39ef165efea6f120f8b150a7f5898ce9e20'
-    },
-    # 没装《空洞骑士》也必须有：缺了、装不上就停下，不装织忆圣所（PR #17）。
-    @{
-        Ns = 'jakobhellermann'; Name = 'UnitySceneRepacker'; Version = '0.3.0'; Dll = 'UnitySceneRepacker.Plugin.dll'
-        Companions = @('UnitySceneRepacker.Addressables.dll', 'UnitySceneRepacker.Bindings.dll', 'unityscenerepacker.dll')
-        Sha256 = '30eed716c21434fdc5aae273483305d41bdc0bcae4e4c8a2d2522bc6c784aee8'
     }
 )
 
@@ -755,14 +745,6 @@ function Install-BepInEx([string]$game, [string]$zip) {
     Ok "装好了 / installed BepInExPack_Silksong $($BepInExPack.Version)（第一次启动游戏会慢一点 / the first launch takes longer）"
 }
 
-# UnitySceneRepacker 只有主插件 DLL 不够，同目录还要有它引用的程序集和当前平台的原生库。
-function Test-PluginFiles([string]$dir, $pkg) {
-    foreach ($name in $pkg.Companions) {
-        if (-not (Test-Path -LiteralPath (Join-Path $dir $name) -PathType Leaf)) { return $false }
-    }
-    return $true
-}
-
 # 前置插件现在怎样：已经有 ≥ 要的版本（哪一份都行，BepInEx 加载版本最高的）就不用装。
 # plugins\Godhome 要整个换掉时（不是直接解压在游戏里），里面的不算（Codex 审查）。
 $script:ReplacingGodhome = $true
@@ -775,8 +757,7 @@ function Get-PluginState([string]$game, $pkg) {
         if ($script:ReplacingGodhome -and (Test-Under $f.FullName $godhomeDir)) { continue }
         $v = Get-DllVersion $f $pkg.Name
         $rel = Rel $game $f.FullName
-        # 配套文件只核对同版本的：更新的版本文件组成可能不一样，不能因此换回旧版。
-        if ($v -and $v -ge $need -and ($v -gt $need -or (Test-PluginFiles $f.DirectoryName $pkg))) {
+        if ($v -and $v -ge $need) {
             return @{ Ok = $true; Where = $rel; Version = $v; Old = @() }
         }
         $old += "$rel（$(if ($v) { $v } else { '版本不明 / unknown version' })）"
@@ -840,7 +821,7 @@ function Install-Plugin([string]$game, $pkg, $state, [string]$zip, [string]$back
     if (-not $copied) { Fail "$($pkg.Name) 的包里没找到插件文件。" "no plugin files in the package" }
     # 留一份 manifest.json，下次运行认得出版本（和模组管理器的做法一样）。
     Copy-Item -LiteralPath (Join-Path $dir 'manifest.json') -Destination $new -Force
-    if (-not (Test-Path -LiteralPath (Join-Path $new $pkg.Dll) -PathType Leaf) -or -not (Test-PluginFiles $new $pkg)) {
+    if (-not (Test-Path -LiteralPath (Join-Path $new $pkg.Dll) -PathType Leaf)) {
         Fail "$($pkg.Name) 的插件文件不完整。" "incomplete plugin files for $($pkg.Name)"
     }
     $oldDir = Join-Path $backup "old-$name"
@@ -1047,9 +1028,6 @@ try { $Host.UI.RawUI.WindowTitle = "织忆圣所 The Loom of Recollection $ModVe
 try {
     Write-Host "织忆圣所 The Loom of Recollection $ModVersion — $(if ($Uninstall) { '卸载 / uninstall' } else { '一键安装 / installer' })" -ForegroundColor Cyan
     Add-MissingDrives
-    if ($NoRepacker -and $WithRepacker) {
-        Fail '-NoRepacker 和 -WithRepacker 不能同时使用。' '-NoRepacker and -WithRepacker cannot be used together.'
-    }
     $pkg = $null
     if (-not $Uninstall) {
         if (-not (Test-Path -LiteralPath (Join-Path $PkgPlugin 'Godhome.dll'))) {
@@ -1164,7 +1142,7 @@ try {
                 }
                 if ($removedAny) {
                     Ok '卸载了 / uninstalled'
-                    Say '前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx\plugins 里对应的文件夹。神居存档还在原来的槽里，不要了在游戏里删。' `
+                    Say '前置插件（DataManager 和 I18N）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx\plugins 里对应的文件夹。神居存档还在原来的槽里，不要了在游戏里删。' `
                         'Dependencies and BepInEx were kept. The Godhome save stays in its slot; delete it in game if you like.'
                     if (Test-Path -LiteralPath (Join-Path $game 'BepInEx\Godhome-backup')) {
                         Say "以前安装时挪开的旧文件还在 BepInEx\Godhome-backup（不要了可以删）。" 'Files moved aside by earlier installs are kept in BepInEx\Godhome-backup.'
@@ -1193,9 +1171,6 @@ try {
         $melon = @(Find-MelonLoader $game)
         $depStates = @{}
         foreach ($d in $Deps) { $depStates[$d.Name] = Get-PluginState $game $d }
-        if ($NoRepacker -and -not $depStates['UnitySceneRepacker'].Ok) {
-            Fail '缺少可用的 UnitySceneRepacker。请去掉 -NoRepacker 后重试。' 'UnitySceneRepacker is required. Run again without -NoRepacker.'
-        }
         $current = Get-InstalledGodhome $game
         $want = [version]$ModVersion
 

@@ -162,15 +162,15 @@ internal static class Sanctum
     {
         try
         {
-            RespawnMarker? at = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<RespawnMarker>(true)).FirstOrDefault(m => m.name == Lobby.SanctumMarker);
+            RespawnMarker? at = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<RespawnMarker>(true)).FirstOrDefault(m => m.name == Lobby.Marker);
             if (at == null)
             {
-                GodhomePlugin.Log.LogWarning($"[Godhome] 原房间里没有 {Lobby.SanctumMarker} / no {Lobby.SanctumMarker} in {scene.name}");
+                GodhomePlugin.Log.LogWarning($"[Godhome] 原房间里没有 {Lobby.Marker} / no {Lobby.Marker} in {scene.name}");
                 return;
             }
             foreach (string spot in StatueCatalog.All.Select(s => s.Id).Concat(PantheonCatalog.All.Select(p => DoorPrefix + p.Id)))
             {
-                Hk1Lobby.AddDeathMarker(scene, spot, at.gameObject, at.transform);
+                AddDeathMarker(scene, spot, at.transform.position);
             }
         }
         catch (Exception e)
@@ -325,7 +325,22 @@ internal static class Sanctum
         tp.entryPoint = "";
         go.SetActive(true);
         ReturnGates[name] = tp;
-        Hk1Lobby.AddDeathMarker(go.scene, spot, go, go.transform, parent);
+        AddDeathMarker(go.scene, spot, marker.transform.position, parent);
+    }
+
+    internal const string DeathReturnPrefix = "Godhome Death Return ";
+
+    private static void AddDeathMarker(Scene scene, string spot, Vector3 at, Transform? parent = null)
+    {
+        var go = new GameObject(DeathReturnPrefix + spot);
+        SceneManager.MoveGameObjectToScene(go, scene);
+        go.transform.SetParent(parent, false);
+        go.transform.position = at;
+        RespawnMarker spawn = go.AddComponent<RespawnMarker>();
+        // 运行时添加的组件没有序列化默认值，HeroController.Respawn 会读取这两个字段。
+        spawn.customFadeDuration = new TeamCherry.SharedUtils.OverrideFloat();
+        spawn.overrideMapZone = new OverrideMapZone();
+        spawn.respawnFacingRight = true;
     }
 
     /// <summary>
@@ -713,7 +728,7 @@ internal static class Sanctum
                 // 加载时没准备（比如插件晚加载）：只在神居存档、活动场景确实是大厅时补（Codex 审查 v0.6.0 #1）。
                 Scene s = SceneManager.GetActiveScene();
                 GameManager gm = GameManager.UnsafeInstance;
-                if (gm == null || !GodhomeSave.IsGodhome(gm) || s.name != Lobby.SanctumScene)
+                if (gm == null || !GodhomeSave.IsGodhome(gm) || s.name != Lobby.Scene)
                 {
                     GodhomePlugin.Log.LogWarning($"[Godhome] 圣所没准备好，也不能补 / sanctum not prepared and cannot be prepared here ({s.name})");
                     yield break;
@@ -818,7 +833,7 @@ internal static class Sanctum
         Section("hub", () => SanctumLayout.BuildHub(artRoot, FloorY));
         Section("hall", () => SanctumLayout.BuildHall(artRoot, FloorY));
         Section("summary", () => SanctumBoard.Prepare(artRoot, HallLeft + BoardOffset, FloorY));
-        Section("bindings", () => Hk1BindingStand.PrepareSanctum(artRoot, HallLeft + BindingOffset, FloorY));
+        Section("bindings", () => BindingStand.Prepare(artRoot, HallLeft + BindingOffset, FloorY));
 
         // 雕像：一半在下层，一半在上层，按幕排列（位置和回程门一样按 StatueSpot 算）。
         int n = StatueCatalog.All.Count;
@@ -1178,16 +1193,10 @@ internal static class Sanctum
         return null;
     }
 
-    /// <summary>
-    /// 雕全部雕像（每个版本）。织忆圣所搭建时、前作神居的手办屋（Hk1Hall）到场后都走这里。
-    /// 0.10.8（PR #2）：先从磁盘缓存读回（StatueCarver.Restore），读不回来的才借动作帧包现雕、雕完还包。
-    /// carved：每个版本的石像一有（读回或雕成）就调一次，手办屋用它一尊一尊换上，不用黑幕等全部做完；
-    /// 圣所搭建时本来就挡着黑幕，不传。传了 carved 时每帧花的时间压得更低（人这时已经能走动）。
-    /// </summary>
-    internal static IEnumerator CarveAllRoutine(Func<bool> alive, Action<BossDef>? carved = null)
+    private static IEnumerator CarveAllRoutine(Func<bool> alive)
     {
         StatueCarver.BeginSession();
-        var owners = new Dictionary<string, List<BossDef>>(StringComparer.Ordinal);
+        var missing = new HashSet<string>(StringComparer.Ordinal);
         foreach (BossDef v in StatueCatalog.All.SelectMany(d => d.Variants))
         {
             foreach ((string key, _) in ArtCandidates(v, null))
@@ -1196,24 +1205,10 @@ internal static class Sanctum
                 {
                     break;
                 }
-                if (!owners.TryGetValue(key, out var variants))
-                {
-                    variants = new List<BossDef>();
-                    owners.Add(key, variants);
-                }
-                variants.Add(v);
+                missing.Add(key);
             }
         }
-        yield return StatueCarver.Restore(owners.Keys.ToArray(), alive, key =>
-        {
-            if (carved != null)
-            {
-                foreach (BossDef v in owners[key])
-                {
-                    carved(v);
-                }
-            }
-        });
+        yield return StatueCarver.Restore(missing.ToArray(), alive);
         if (!alive())
         {
             yield break;
@@ -1230,11 +1225,11 @@ internal static class Sanctum
             {
                 yield break;
             }
-            yield return CarveStatues(lease, alive, carved);
+            yield return CarveStatues(lease, alive);
         }
         finally
         {
-            Tk2dArt.Release(lease, "雕完石像（前作手办屋）/ statues carved (hk1 hall)");
+            Tk2dArt.Release(lease, "雕完石像 / statues carved");
         }
     }
 
@@ -1266,57 +1261,29 @@ internal static class Sanctum
     /// 雕全部雕像（每个版本）：一轮里每个版本交出它下一个没试过的候选，一起雕；
     /// 没雕成的下一轮换下一个候选，直到每个版本都雕成或候选用完（Codex 审查 v0.6.3 #4）。
     /// </summary>
-    private static IEnumerator CarveStatues(Tk2dArt.Lease lease, Func<bool> alive, Action<BossDef>? carved = null)
+    private static IEnumerator CarveStatues(Tk2dArt.Lease lease, Func<bool> alive)
     {
         var tried = new HashSet<string>(StringComparer.Ordinal);
         for (int round = 0; round < 8 && alive(); round++)
         {
-            var batch = new List<StatueCarver.Source>();
-            var owners = new Dictionary<string, List<BossDef>>(StringComparer.Ordinal);
-            float nextYield = Time.realtimeSinceStartup + 0.004f;
+            var batch = new Dictionary<string, StatueCarver.Source>(StringComparer.Ordinal);
             foreach (StatueDef d in StatueCatalog.All)
             {
                 foreach (BossDef v in d.Variants)
                 {
-                    // 首次加载资源包里的精灵集也可能占满一帧。
-                    if (carved != null && Time.realtimeSinceStartup >= nextYield)
+                    var src = NextSource(v, lease, tried);
+                    if (src != null)
                     {
-                        yield return null;
-                        if (!alive())
-                        {
-                            yield break;
-                        }
-                        nextYield = Time.realtimeSinceStartup + 0.004f;
+                        batch.TryAdd(src.Key, src);
                     }
-                    StatueCarver.Source? src = NextSource(v, lease, tried);
-                    if (src == null)
-                    {
-                        continue;
-                    }
-                    if (!owners.TryGetValue(src.Key, out var bosses))
-                    {
-                        bosses = new List<BossDef>();
-                        owners.Add(src.Key, bosses);
-                        batch.Add(src);
-                    }
-                    bosses.Add(v);
                 }
             }
             if (batch.Count == 0)
             {
                 break;
             }
-            foreach (StatueCarver.Source s in batch)
-            {
-                tried.Add(s.Key);
-            }
-            yield return StatueCarver.CarveAll(batch, alive, carved == null ? null : key =>
-            {
-                foreach (var boss in owners[key])
-                {
-                    carved(boss);
-                }
-            });
+            tried.UnionWith(batch.Keys);
+            yield return StatueCarver.CarveAll(batch.Values, alive);
         }
         StatueCarver.EndSession();
     }
@@ -1489,7 +1456,7 @@ internal static class Sanctum
             if ((gate.Target.x < HallLeft || gate.Target.x > HallRight) && ModeController.Instance is { } mc)
             {
                 mc.WorkshopBindings = Binding.None;
-                art?.GetComponentInChildren<Hk1BindingStand>()?.Refresh(Binding.None);
+                art?.GetComponentInChildren<BindingStand>()?.Refresh(Binding.None);
             }
             if (gate.FaceRight)
             {

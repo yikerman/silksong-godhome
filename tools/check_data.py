@@ -50,7 +50,7 @@ def check_text(en, zh):
         raise ValueError(f"Missing language keys: {sorted(missing)}")
 
 
-def check_routes(catalog, routes, hk1):
+def check_routes(catalog, routes):
     bosses = unique((b["id"], b) for b in catalog["bosses"])
     statues = unique((s["id"], s) for s in catalog["statues"])
     grouped = set()
@@ -74,8 +74,6 @@ def check_routes(catalog, routes, hk1):
             if not all(p[prop][lang].strip() for lang in ("zh", "en")):
                 raise ValueError(f"{name}: missing {prop}")
     TopologicalSorter({key: p["requires"] for key, p in pantheons.items()}).prepare()
-    if set(hk1["doors"].values()) != pantheons.keys():
-        raise ValueError("Hollow Knight doors do not match the pantheons")
     return len(bosses), len(statues) + len(bosses) - len(grouped), len(pantheons)
 
 
@@ -83,5 +81,5 @@ if __name__ == "__main__":
     languages = PLUGIN / "languages"
     en = read(languages / "en.json")
     check_text(en, read(languages / "zh.json"))
-    counts = check_routes(*(read(ROOT / "data" / f"{file}.json") for file in ("bosses", "pantheons", "hk1")))
+    counts = check_routes(read(ROOT / "data/bosses.json"), read(ROOT / "data/pantheons.json"))
     print(f"OK: {len(en)} paired strings, {counts[0]} fights, {counts[1]} statues, {counts[2]} pantheons")

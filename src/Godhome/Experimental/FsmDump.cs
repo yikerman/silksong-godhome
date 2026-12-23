@@ -12,7 +12,6 @@ namespace Godhome;
 
 /// <summary>
 /// [Godhome] 调试：把 FSM 整个写成文字（状态、每个动作的字段、跳转、全局跳转、变量）。
-/// 用来查前作场景里的 FSM 在丝之歌里是怎么接的（雕像的交互、门的挑战界面），不靠猜。
 /// </summary>
 internal static class FsmDump
 {

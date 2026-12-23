@@ -1,6 +1,18 @@
 # Changelog
 
-Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
+## Unreleased · 开发版
+
+- The Loom now uses Silksong’s Weaver lifts. Both ends of the gallery have lifts and return gates. Large and small bosses retain more of their relative size in stone.
+- After a victory you have three seconds to Bind. An ongoing Bind can finish for up to another 1.5 seconds. The pantheon clock skips this interval.
+- Statues remember your last tier and track each tier separately. In a pantheon, **Retry Battle** turns the rest of the run into practice. Practice leaves records and unlocks unchanged.
+- The Loom replaces the optional Hollow Knight rooms. Older Godhome saves keep their records and open at the Loom’s bench. The installer now needs only BepInEx, DataManager and I18N.
+
+- 圣所改用《丝之歌》的织者升降台。长廊两端都能换层或返回圣所，石像的大小也更接近对手的相对体型。
+- 胜利后有 3 秒可以缚丝。已经开始的缚丝最多再等 1.5 秒，这段时间不计入连战用时。
+- 雕像记住上次挑战的难度，各档分别记录战绩。万神殿中选择「重试本战」后，本轮转为练习，战绩和解锁进度保持原样。
+- 移除前作房间。旧神居存档会从圣所的长椅醒来，保留原有战绩。安装只需 BepInEx、DataManager 和 I18N。
+
+[Earlier releases · 上游历史版本](https://github.com/passionsugar/silksong-godhome/releases)
 
 ## 0.25.1 (2026-12-22)
 

@@ -19,7 +19,7 @@
 
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <RepositoryUrl>https://github.com/passionsugar/silksong-godhome</RepositoryUrl>
+    <RepositoryUrl>https://github.com/yikerman/silksong-godhome</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
@@ -38,8 +38,6 @@
     <!-- [Godhome] 双语文本由 I18N 插件载入（languages/*.json），代码不引用它，DataManager 也不依赖它（它的 nuspec 里没有）。
          只下载到 NuGet 缓存，给 scripts\install-deps.ps1 复制进 BepInEx\plugins 用；不参与编译、不进构建输出（Codex 审计 0.10.3 F02）。 -->
     <PackageDownload Include="Silksong.I18N" Version="[1.1.1]" />
-    <!-- [Godhome] 试验：把前作（空洞骑士）的场景重新打包后在丝之歌里加载。只编译时引用；运行时要单独装 UnitySceneRepacker 插件。 -->
-    <PackageReference Include="Silksong.UnitySceneRepacker" Version="0.3.0" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- [Godhome] SilksongRefDir：scripts\make-reflibs.ps1 生成的引用程序集目录。在 SilksongPath.props 里设，或者构建时加 -p:SilksongRefDir=... -->
@@ -55,7 +53,6 @@
   </Target>
 
   <ItemGroup>
-    <EmbeddedResource Include="Hk1/gg_battle_transitions.bundle.gz" LogicalName="Godhome.gg_battle_transitions.bundle.gz" />
     <Folder Remove="thunderstore/temp;thunderstore/dist" />
     <None Include="README.md" Pack="True" PackagePath="README.md" />
     <None Include="thunderstore/icon.png" Pack="True" PackagePath="icon.png" />
@@ -65,7 +62,7 @@
     <ItemGroup>
       <Binaries Include="$(TargetPath)" LocalDir="/" PackDir="plugins" />
       <Binaries Include="$(TargetDir)/$(TargetName).pdb" LocalDir="/" PackDir="plugins" />
-      <!-- [Godhome] 双语文本（I18N 读取）、Boss/万神殿/前作数据表 -->
+      <!-- [Godhome] 双语文本（I18N 读取）、Boss、万神殿和初始装备数据表 -->
       <Binaries Include="languages/*.json" LocalDir="languages" PackDir="plugins/languages" />
       <Binaries Include="../../data/*.json" LocalDir="data" PackDir="plugins/data" />
       <!-- [Godhome] 神居战斗音乐（GodhomeMusic 读 music/godhome.mp3） -->

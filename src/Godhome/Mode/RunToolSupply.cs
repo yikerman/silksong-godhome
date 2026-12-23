@@ -98,24 +98,11 @@ internal sealed class RunToolSupply
         }
     }
 
-    /// <summary>
-    /// 温泉也补的药液：跳蚤秘酿（资源名 Flea Brew：红工具、药液类，效果是加速一阵子；0.21.0，PR #12）。
-    /// 回蓝血的血液针剂（Lifeblood Syringe）不在温泉补：温泉不清蓝血，在温泉里补的话喝掉、再泡、再喝可以在休息点无限叠蓝血（审查）。
-    /// </summary>
-    internal const string SpringLiquid = "Flea Brew";
-
-    /// <summary>
-    /// 休息点长椅的补给（备用长椅房间在到场时也补，见 ModeController.OnSceneEntered、PantheonRestBench）：
-    /// 会自动补充的工具（ToolItem.IsAutoReplenished）补满到携带上限，药液类工具的补充次数用游戏自己的方法重置。
-    /// 长椅补全部可补充的工具；泡温泉（spring）只补红工具，药液类只补 SpringLiquid。别的药液只在长椅上补，长椅照规矩清蓝血。
-    /// 到 0.20.0 温泉一种药液都不补，跳蚤秘酿也要坐长椅才补。
-    /// </summary>
-    internal static void RefillAtRest(PlayerData pd, bool spring = false)
+    internal static void RefillAtRest(PlayerData pd)
     {
         foreach (ToolItem tool in ToolItemManager.GetAllTools())
         {
-            if (tool == null || !tool.IsUnlocked
-                || (spring && (tool.Type != ToolItemType.Red || (tool is ToolItemStatesLiquid && tool.name != SpringLiquid))))
+            if (tool == null || !tool.IsUnlocked)
             {
                 continue;
             }
@@ -137,11 +124,7 @@ internal sealed class RunToolSupply
             }
         }
         ToolItemManager.ReportAllBoundAttackToolsUpdated();
-        if (!spring)
-        {
-            // 温泉只补红工具，上面那一下就够；长椅还补被动工具。
-            RefreshPassiveHud();
-        }
+        RefreshPassiveHud();
     }
 
     /// <summary>

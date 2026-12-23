@@ -1343,7 +1343,7 @@ internal static class Arena
     /// 进场后的输入兜底（0.10.8，PR #2）：人还在进场定位时 HeroController.AcceptInput 会提前返回，
     /// 之后没有人再调，人就一直不接输入。进场最多看 12 秒：人站在地上、没有任何东西收着操作
     /// （转场、演出、输入锁、长椅、物品栏、交互、暂停都不算），却连续 0.5 秒不接输入，就调一次 AcceptInput，记一条日志。
-    /// 和 Hk1Lobby.ReleaseHero（万神殿第一场，0.10.6）、ArenaEntryMotionPatch（带着移动状态进场）
+    /// 和 ArenaEntryMotionPatch（带着移动状态进场）
     /// 管的是不同的原因，这里是最后一道：只在别人都不收操作时才动，不抢 Boss 开场演出的控制。
     /// 0.10.9：人在位以后接过输入（累计 0.3 秒，跳着也算）就收工：进场那一下没卡住，之后再不接输入都是游戏自己的动作。
     /// 以前要站在地上连续接 2 秒输入才收工，一直跳就一直看着，受击后坐、重落地、缚丝这些正常的短暂不接输入会被当成卡住，
@@ -1382,7 +1382,7 @@ internal static class Arena
                 || gm.RespawningHero || gm.GameState != GlobalEnums.GameState.PLAYING
                 || c.isInCutsceneMovement || hero.controlReqlinquished || !hero.HasAnimationControl || hero.IsInputBlocked()
                 || gm.playerData.disablePause || gm.playerData.atBench || gm.playerData.isInventoryOpen
-                || InteractManager.BlockingInteractable != null || Hk1Lobby.InteractionBlocked)
+                || InteractManager.BlockingInteractable != null || Sanctum.InteractionBlocked)
             {
                 inputOffTime = 0f;
                 continue;

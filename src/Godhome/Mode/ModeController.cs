@@ -67,7 +67,7 @@ internal sealed partial class ModeController : MonoBehaviour
 
     internal int InitialTier(BossDef boss) => lastStatueBoss == boss ? CurrentTier : 0;
 
-    /// <summary>本次进手办屋选中的束缚。只在雕像开战时套用，回馆保留，离馆或退出存档时清空。</summary>
+    /// <summary>长廊束缚保留到离开长廊或退出存档。</summary>
     internal Binding WorkshopBindings { get; set; }
 
     /// <summary>从哪尊雕像（或哪扇万神殿的门，见 DoorSpot）开的战：回大厅时从它前面的回程门进来。名录、自检开的战没有。</summary>
@@ -159,11 +159,8 @@ internal sealed partial class ModeController : MonoBehaviour
     /// <summary>回到门前以后要弹出的结算。</summary>
     private PantheonResult? pendingResult;
 
-    /// <summary>这一场是万神殿连战里的一场：不记单个 Boss 的尝试和通关（前作万神殿也不算雕像的战绩）。</summary>
+    /// <summary>连战期间不记单场战绩。</summary>
     private bool runFight;
-
-    /// <summary>前作神居里在三个房间之间走门（前厅 ↔ 手办屋 ↔ 屋顶）：还在大厅里，到了不存档、不提示。</summary>
-    private bool hubWalk;
 
     private void Awake()
     {
@@ -209,11 +206,6 @@ internal sealed partial class ModeController : MonoBehaviour
             {
                 ReleaseSanctum("lobby unloaded / 大厅卸载");
             }
-            // 前作神居：离开去战场（或休息点）时放掉门、雕像借的图集。在三个房间之间走门时留着（状态是 ToLobby / Lobby）。
-            else if (Hk1Lobby.Active && Hk1Lobby.IsHub(scene.name) && State is not (LoomState.Lobby or LoomState.ToLobby))
-            {
-                ReleaseSanctum("hk1 hub unloaded / 前作神居卸载");
-            }
         }
         catch (Exception e)
         {
@@ -223,20 +215,6 @@ internal sealed partial class ModeController : MonoBehaviour
 
     /// <summary>大厅实例已经不在了（卸载了或者从没准备过）：可以放掉图集。</summary>
     private static bool LobbyGone => !Sanctum.LobbySceneRef.IsValid() || !Sanctum.LobbySceneRef.isLoaded;
-
-    /// <summary>前作神居的房间还有加载着的（读档时新场景可能已经加载、活动场景还是标题）。</summary>
-    private static bool AnyHubLoaded()
-    {
-        for (int i = 0; i < SceneManager.sceneCount; i++)
-        {
-            Scene s = SceneManager.GetSceneAt(i);
-            if (s.isLoaded && Hk1Lobby.IsHub(s.name))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /// <summary>
     /// 场景刚加载完（物体 Awake 已跑、Start 没跑，大黄蜂还没放进来，画面是黑的）。只在神居存档里：
@@ -257,20 +235,6 @@ internal sealed partial class ModeController : MonoBehaviour
             {
                 Arena.Prepare(scene);
                 FightAudio.Route(scene);
-                // 前作神居：照前作，进战场时前作的连战转场先盖住画面，人进来后揭开（Hk1Battle）。
-                if (State == LoomState.ToFight && scene.name == CurrentBoss!.EntryScene)
-                {
-                    Hk1Battle.Cover(scene);
-                }
-                return;
-            }
-            // 前作的温泉（万神殿的休息点，Hk1Spa）：只在去休息点、在休息点时处理。
-            if (scene.name == Hk1Lobby.Spa)
-            {
-                if (Hk1Lobby.Active && State is LoomState.ToRest or LoomState.Rest)
-                {
-                    Hk1Spa.Prepare(scene, Run?.Current);
-                }
                 return;
             }
             if (IsForeignAdditive(scene.name))
@@ -280,44 +244,16 @@ internal sealed partial class ModeController : MonoBehaviour
                 // 措辞不说“附加”：进错主场景时也会到这里（第三轮 #12），括号里是加载方式。
                 GodhomePlugin.Log.LogWarning($"[Godhome] 战斗中加载了这一场以外的场景 / a scene outside this fight was loaded during it: {scene.name} ({mode})");
             }
-            // 前作神居的大厅房间（不在休息、战斗里）：关掉前作的复活触发器、修交互，布置雕像或门。
-            if (Hk1Lobby.IsHub(scene.name))
-            {
-                if (Hk1Lobby.Decide() && State is not (LoomState.ToRest or LoomState.Rest or LoomState.ToFight or LoomState.Fight))
-                {
-                    Hk1Lobby.Prepare(scene);
-                }
-                return;
-            }
-            // 没有前作时的休息点（本作的长椅房间）刚加载：把里面的长椅改成只歇脚的（不登记复活点、不存档，见 PantheonRestBench）。
-            if (Run != null && State is (LoomState.ToRest or LoomState.Rest) && scene.name == PantheonCatalog.RestScene)
-            {
-                Hk1Battle.Cover(scene);
-                foreach (var root in scene.GetRootGameObjects())
-                {
-                    foreach (var pm in root.GetComponentsInChildren<PlayMakerFSM>(true))
-                    {
-                        PantheonRestBench.Configure(pm);
-                    }
-                }
-                return;
-            }
-            if (scene.name != Lobby.SanctumScene)
+            // 休息点与大厅共用 Weave_07。休息时只接管长椅，不覆盖原地形和出口。
+            bool rest = State is LoomState.ToRest or LoomState.Rest;
+            if (scene.name != (rest ? PantheonCatalog.RestScene : Lobby.Scene))
             {
                 return;
             }
-            // 万神殿的休息点借的就是这个长椅房间：保持原来的房间，不搭圣所。
-            if (State is LoomState.ToRest or LoomState.Rest)
+            if (!rest)
             {
-                GodhomePlugin.Log.LogInfo($"[Godhome] 休息点：保持原来的长椅房间 / rest stop: keeping the original bench room {scene.name}");
-                return;
+                Sanctum.Prepare(scene);
             }
-            if (Hk1Lobby.Decide())
-            {
-                return;
-            }
-            Sanctum.Prepare(scene);
-            // 织忆圣所大厅长椅接上药液储液与念珠炮统一补给（不改 FSM，不重复风灵谣，见 PantheonRestBench）。
             foreach (var root in scene.GetRootGameObjects())
             {
                 foreach (var pm in root.GetComponentsInChildren<PlayMakerFSM>(true))
@@ -326,7 +262,7 @@ internal sealed partial class ModeController : MonoBehaviour
                 }
             }
             // 黑幕挡到画面搭好（搭建任务接手后由它管）；准备失败就不挡。
-            if (Sanctum.Prepared)
+            if (!rest && Sanctum.Prepared)
             {
                 LoomUI.Instance?.Cover(1f, () => Sanctum.Prepared && !Sanctum.Built && Sanctum.LobbySceneRef == scene);
             }
@@ -378,65 +314,9 @@ internal sealed partial class ModeController : MonoBehaviour
             PantheonResultScreen.Destroy("title / 标题画面");
         }
         kitAppliedTo = null;
-        hubWalk = false;
-        // 前作神居：标题画面就开始在后台打包（第一次约 4 秒），下次进神居存档时重新决定用不用。
-        if (GodhomeConfig.Hk1Enabled.Value)
+        if (!GameManager.instance.IsInSceneTransition && LobbyGone && GodhomePlugin.Instance.LeavingToTitle)
         {
-            Hk1Assets.StartPrepare();
-        }
-        if (!GameManager.instance.IsInSceneTransition && !AnyHubLoaded())
-        {
-            Hk1Lobby.Reset();
-            if (GodhomePlugin.Instance != null && GodhomePlugin.Instance.LeavingToTitle)
-            {
-                GodhomePlugin.Instance.ClearSlotSaveData();
-            }
-        }
-    }
-
-    /// <summary>首次读档进前作房间已经等了多少秒，没在等是 -1。用 SteadyDelta 一帧帧数，时钟一帧跳一大截（加载时切窗口）不算等完（0.25.0）。</summary>
-    private float firstLoadHk1Waited = -1f;
-    private string? firstLoadHk1Scene;
-
-    private void ArmFirstLoadHk1Watchdog(string scene)
-    {
-        firstLoadHk1Waited = 0f;
-        firstLoadHk1Scene = scene;
-    }
-
-    private void TickFirstLoadHk1Watchdog(GameManager gm)
-    {
-        if (firstLoadHk1Waited < 0f)
-        {
-            return;
-        }
-        if (!GodhomeSave.IsGodhome(gm) || !Hk1Lobby.Active)
-        {
-            firstLoadHk1Waited = -1f;
-            firstLoadHk1Scene = null;
-            return;
-        }
-        firstLoadHk1Waited += SteadyDelta;
-        if (firstLoadHk1Waited < TransitionTimeout)
-        {
-            return;
-        }
-        string target = firstLoadHk1Scene ?? Hk1Lobby.Atrium;
-        firstLoadHk1Waited = -1f;
-        firstLoadHk1Scene = null;
-        GodhomePlugin.Log.LogError($"[Godhome] 首次读档进前作房间 {target} 超时，放弃前作神居并退回织忆圣所 / initial load into hk1 room {target} timed out; falling back to Loom sanctum");
-        Hk1Lobby.Abandon($"initial load into {target} timed out");
-        if (gm.playerData != null)
-        {
-            GodhomeSave.SetLobbyCheckpoint(gm.playerData);
-        }
-        if (!gm.IsInSceneTransition)
-        {
-            Transition(Lobby.Scene, Lobby.Marker, respawning: true);
-        }
-        else
-        {
-            ShowNotice(L.Get("ERR_NEED_RELOAD"), 10f);
+            GodhomePlugin.Instance.ClearSlotSaveData();
         }
     }
 
@@ -500,20 +380,9 @@ internal sealed partial class ModeController : MonoBehaviour
 
         if (State == LoomState.Off)
         {
-            if (Hk1Lobby.Active && !GodhomeSave.IsGodhome(gm) && !gm.IsInSceneTransition && !AnyHubLoaded())
-            {
-                Hk1Lobby.Reset();
-            }
-            // 先看人到了没有：刚好这一帧到场的不能算超时。
             TryAttach(gm);
-            if (State == LoomState.Off)
-            {
-                TickFirstLoadHk1Watchdog(gm);
-            }
             return;
         }
-        firstLoadHk1Waited = -1f;
-        firstLoadHk1Scene = null;
         GodhomeResources.Tick();
         // 普通运行下不挂载 DebugTools，外部作弊器开启无敌时由 ModeController 直接标记本场辅助不记战绩。
         if (DebugTools.Instance == null && State is LoomState.ToFight or LoomState.Fight
@@ -563,7 +432,6 @@ internal sealed partial class ModeController : MonoBehaviour
         if (State == LoomState.Lobby)
         {
             heroRecovery.CheckLobby(gm, fightSerial);
-            Hk1Lobby.InputWatch();
         }
 
         if (GodhomeConfig.LoomKey.Value.IsDown())
@@ -595,18 +463,6 @@ internal sealed partial class ModeController : MonoBehaviour
             case LoomState.Won:
                 if (waitingForHazard)
                 {
-                    // 白幕已放完。危险复活会多次触发 FinishedEnteringScene，等角色真正复位再走。
-                    LeaveWon();
-                    break;
-                }
-                // 前作的“出去”放了太久还没回调（协程半路出错停了：Codex 审计 0.10.3 F06）：不再等，自己走。
-                // 下面的兜底计时进 FinishWon 时看到 wonLeaving 会直接返回，所以这里单独数，不靠那个协程活着。
-                if (wonLeaving && Time.unscaledTime - wonLeavingAt > WonOutCap)
-                {
-                    GodhomePlugin.Log.LogWarning($"[Godhome] 前作的“出去” {WonOutCap:0} 秒没回调，自己走 / the hk1 out transition did not call back in {WonOutCap:0} s; leaving anyway");
-                    wonLeaving = false;
-                    Hk1Battle.AbandonOut("won-out cap / 截止时间到");
-                    LastWonFallback = true;
                     LeaveWon();
                     break;
                 }
@@ -615,7 +471,7 @@ internal sealed partial class ModeController : MonoBehaviour
                 {
                     GodhomePlugin.Log.LogWarning($"[Godhome] 场地控制器 {WonTimeout:0} 秒没回程，自己走 / the arena controller did not finish in {WonTimeout:0} s; leaving anyway");
                     LastWonFallback = true;
-                    FinishWon();
+                    LeaveWon();
                 }
                 break;
             case LoomState.ToLobby:
@@ -626,42 +482,6 @@ internal sealed partial class ModeController : MonoBehaviour
         }
     }
 
-    /// <summary>赢了以后离开战场：万神殿去下一场（或结算），单场回大厅。</summary>
-    private void FinishWon()
-    {
-        if (State != LoomState.Won || wonLeaving || waitingForHazard)
-        {
-            return;
-        }
-        if (Hk1Battle.Usable)
-        {
-            // 前作神居：照前作 BossSceneController.EndSceneDelayed，先放前作的“出去”（万神殿中间 OUT、最后一场 FINAL、雕像 OUT STATUE），
-            // 放完再走。等的时候状态还是 Won（兜底计时再到也不会走第二次，换了状态、换了场次就不走）。
-            string ev = WonTransition;
-            int serial = fightSerial;
-            wonLeaving = true;
-            wonLeavingAt = Time.unscaledTime;
-            Hk1Battle.PlayOut(ev, () =>
-            {
-                if (wonLeaving && State == LoomState.Won && serial == fightSerial)
-                {
-                    wonLeaving = false;
-                    LeaveWon();
-                }
-            });
-            return;
-        }
-        LeaveWon();
-    }
-
-    /// <summary>正在放前作的“出去”，放完再离开战场（FinishWon）。换状态时清掉。</summary>
-    private bool wonLeaving;
-
-    private string WonTransition => Run == null ? Hk1Battle.EvOutStatue : Run.IsLast ? Hk1Battle.EvFinal : Hk1Battle.EvOut;
-
-    /// <summary>调试：前作的“出去”正在放（巡视在这时打死大黄蜂）。</summary>
-    internal bool WonLeaving => wonLeaving;
-
     private bool waitingForHazard;
 
     // 判胜退场或从暂停菜单离场时记住旧场景。BeginBoss 会提前换掉 CurrentBoss 和场次号，
@@ -669,14 +489,7 @@ internal sealed partial class ModeController : MonoBehaviour
     private int outgoingScene;
     internal bool LeavingArena => outgoingScene != 0 && SceneManager.GetActiveScene().handle == outgoingScene;
 
-    /// <summary>当前等待（退场动画或随后的危险复活）的起点，暂停和时钟跳变不计。</summary>
-    private float wonLeavingAt;
-
-    /// <summary>
-    /// 等前作“出去”回调最多多少秒（不算暂停）。协程自己最多等特效时长（8 秒以内）再加暂停，正常远远用不完；
-    /// 到了就当协程已经停了，自己离开战场（Codex 审计 0.10.3 F06）。
-    /// </summary>
-    private const float WonOutCap = 20f;
+    private float hazardStarted;
     private const float HazardWaitCap = 8f;
 
     private float pendingWinDuration;
@@ -751,18 +564,17 @@ internal sealed partial class ModeController : MonoBehaviour
 
     private void LeaveWon()
     {
-        // 白幕里仍按原版扣血、判无伤和死亡。非致命踩刺时保持 Won 和本场快照，
-        // 等复活协程结束才读取要带走的血量、推进连战；不要重放白幕或铃声。
+        // 危险复活结束之后再读取带去下一战的血量。
         HeroController hero = HeroController.SilentInstance;
         if (hero != null && (hero.cState.hazardDeath || hero.cState.hazardRespawning || hero.DoingHazardRespawn))
         {
             if (!waitingForHazard)
             {
                 waitingForHazard = true;
-                wonLeavingAt = Time.unscaledTime;
-                GodhomePlugin.Log.LogInfo("[Godhome] 白幕期间受伤，等危险复活后换场 / waiting for hazard respawn before leaving");
+                hazardStarted = Time.unscaledTime;
+                GodhomePlugin.Log.LogInfo("[Godhome] 胜利后受伤，等危险复活后换场 / waiting for hazard respawn before leaving");
             }
-            if (Time.unscaledTime - wonLeavingAt < HazardWaitCap)
+            if (Time.unscaledTime - hazardStarted < HazardWaitCap)
             {
                 return;
             }
@@ -819,7 +631,7 @@ internal sealed partial class ModeController : MonoBehaviour
             var hero = HeroController.SilentInstance;
             if (hero == null || !hero.cState.isBinding || Time.time >= until)
             {
-                FinishWon();
+                LeaveWon();
                 yield break;
             }
             yield return null;
@@ -855,25 +667,15 @@ internal sealed partial class ModeController : MonoBehaviour
         bool justCreated = GodhomeSave.TakeJustCreated(gm.playerData);
         LastResult = FightResult.None;
         string scene = gm.GetSceneNameString();
-        Hk1Lobby.Decide();
         bool repairedCutsceneData = HeroRecovery.NormalizeLoadedData(gm);
-        GodhomePlugin.Log.LogInfo($"[Godhome] 接管神居存档 / attached to godhome save (slot {gm.profileID}, scene {scene}{(justCreated ? ", new" : "")}{(Hk1Lobby.Active ? ", hk1 godhome" : "")})");
+        GodhomePlugin.Log.LogInfo($"[Godhome] 接管神居存档 / attached to godhome save (slot {gm.profileID}, scene {scene})");
         if (Lobby.Is(scene))
         {
             SetState(LoomState.Lobby);
             SetDeathRespawnToLobby();
             Heal();
             heroRecovery.ArmLobby(gm, fightSerial);
-            if (Hk1Lobby.Active)
-            {
-                // 首屏复活已经结束，后续快照和存档始终从本作长椅开始。
-                GodhomeSave.SetLobbyCheckpoint(gm.playerData);
-                OnHk1Arrive(scene);
-            }
-            else
-            {
-                StartCoroutine(Sanctum.BuildRoutine(LobbyAlive));
-            }
+            StartCoroutine(Sanctum.BuildRoutine(LobbyAlive));
             ShowBanner(L.F("BANNER_LOBBY", L.Get("LOOM_NAME")), 5f);
             // 新建的神居存档马上存一次（游戏的神居分支不播开场、也不存档，不存的话关游戏后槽还是空的）；
             // 补了满配也存一次。这时没有快照，写的是大厅的实时数据。
@@ -888,23 +690,6 @@ internal sealed partial class ModeController : MonoBehaviour
             lobbyAttempts = 0;
             // 新建的存档、补了满配：到了大厅（OnLobbyArrive）会存（复活点照样写本作的场景，见 SaveSanitizePatch）。
             GoLobby();
-        }
-    }
-
-    /// <summary>
-    /// 到了前作神居的一个房间：布置门或雕像（借图集、换石像），掀开黑幕（0.10.8 起手办屋的石像边雕边摆，不再挡着黑幕等）。
-    /// 进手办屋、从战斗回来（returningFromFight）时再看一下淡入有没有人做（Hk1FadeGuard）。
-    /// </summary>
-    private void OnHk1Arrive(string scene, bool returningFromFight = false)
-    {
-        Hk1Lobby.OnArrive(scene);
-        if (LoomUI.Instance != null && LoomUI.Instance.CoverAlpha > 0f)
-        {
-            LoomUI.Instance.FadeCover(0f, 0.3f);
-        }
-        if (scene == Hk1Lobby.Workshop || returningFromFight)
-        {
-            StartCoroutine(Hk1FadeGuard(fightSerial, scene));
         }
     }
 
@@ -972,11 +757,6 @@ internal sealed partial class ModeController : MonoBehaviour
         pendingReturnFault = false;
         returnStatue = null;
         deathReturn = null;
-        hubWalk = false;
-        Step("hk1 doors", Hk1Doors.ClearPending);
-        Step("hk1 spa", Hk1Spa.ClearSetup);
-        Step("hk1 battle", Hk1Battle.Clear);
-        Step("hk1 spa", Hk1Spa.ClearSetup);
         Step("rest unloading", UnhookRestUnloading);
         Step("arena", Arena.Clear);
         Step("music swaps", GodhomeMusic.ReleaseSwaps);
@@ -995,11 +775,6 @@ internal sealed partial class ModeController : MonoBehaviour
         if (LobbyGone)
         {
             Step("sanctum", () => ReleaseSanctum("mode reset / 模式重置"));
-        }
-        // 前作神居同理：房间都不在了才放掉前作的场景包，下次进大厅重新决定（Codex 审查）。
-        if (!AnyHubLoaded())
-        {
-            Step("hk1 lobby", Hk1Lobby.Reset);
         }
     }
 
@@ -1025,53 +800,27 @@ internal sealed partial class ModeController : MonoBehaviour
     }
 
     /// <summary>
-    /// 回大厅的入口。从雕像（或万神殿的门）开的战：照前作，以 door_dreamReturn 为入口，把那尊雕像前的回程门名写进
+    /// 回大厅的入口。从雕像（或万神殿的门）开的战：以 door_dreamReturn 为入口，把那尊雕像前的回程门名写进
     /// playerData.bossReturnEntryGate，GameManager.EnterHero 换过去（GameManager.cs:3313），游戏自己把人放在雕像前。
     /// 名录、自检开的战回到长椅。要在快照拷回（RestoreForLobby）之后调，不然会被快照里的值盖掉。
     /// </summary>
     private (string Scene, string Gate, bool Respawning) LobbyEntry()
     {
         PlayerData pd = GameManager.instance.playerData;
-        if (Hk1Lobby.Active)
-        {
-            // 前作神居：回到那尊雕像（手办屋）或那扇门（前厅、屋顶）前，用前作自己的回程门。
-            (string Scene, string Gate)? back = returnStatue != null ? Hk1Lobby.ReturnTo(returnStatue) : null;
-            pd.currentBossStatueCompletionKey = "";
-            if (back != null)
-            {
-                pd.bossReturnEntryGate = back.Value.Gate;
-                // 雕像打赢了：照前作，回来时在对应形态的铭牌上放新得的那一档的动画（BossStatue.Start 读这两个）。
-                Hk1Hall.Slot? slot = returnStatue != null ? Hk1Hall.SlotNamed(returnStatue) : null;
-                if (slot != null && LastResult == FightResult.Won && !string.IsNullOrEmpty(slot.ActivePd))
-                {
-                    pd.currentBossStatueCompletionKey = slot.ActivePd;
-                    pd.bossStatueTargetLevel = CurrentTier;
-                }
-                return (back.Value.Scene, Arena.ReturnGate, false);
-            }
-            pd.bossReturnEntryGate = "";
-            // 死后的复活转场走错场景要重试：还是回到那尊雕像、那扇门前（平时在 FilterTransition 里就改道了）。
-            if (deathReturn != null && Hk1Lobby.DeathReturn(deathReturn) is { } died)
-            {
-                pd.ResetTempRespawn();
-                return (died.Scene, died.Marker, true);
-            }
-            return (Hk1Lobby.Atrium, Hk1Lobby.ArriveMarker, true);
-        }
         string? gate = returnStatue != null ? Sanctum.ReturnGateName(returnStatue) : null;
         if (gate != null)
         {
             pd.bossReturnEntryGate = gate;
-            return (Lobby.SanctumScene, Arena.ReturnGate, false);
+            return (Lobby.Scene, Arena.ReturnGate, false);
         }
         pd.bossReturnEntryGate = "";
         // 死后的复活转场超时、走错场景要重试：还是回到那尊雕像、那扇门前（平时在 FilterTransition 里就改道了）。
         if (deathReturn is string origin && Sanctum.HasReturnSpot(origin))
         {
             pd.ResetTempRespawn();
-            return (Lobby.SanctumScene, Hk1Lobby.DeathReturnPrefix + origin, true);
+            return (Lobby.Scene, Sanctum.DeathReturnPrefix + origin, true);
         }
-        return (Lobby.SanctumScene, Lobby.SanctumMarker, true);
+        return (Lobby.Scene, Lobby.Marker, true);
     }
 
     /// <summary>
@@ -1081,9 +830,7 @@ internal sealed partial class ModeController : MonoBehaviour
     /// </summary>
     private void RestoreForLobby(string why)
     {
-        // 回大厅的每条路都经过这里：连战和手办屋的战斗束缚、场地和温泉回调都在这里解开。
         Arena.Clear();
-        Hk1Spa.ClearSetup();
         UnhookRestUnloading();
         GodhomeMusic.ReleaseSwaps();
         Bindings.Clear(why);
@@ -1178,26 +925,13 @@ internal sealed partial class ModeController : MonoBehaviour
         GoLobby();
     }
 
-    private void OnLobbyArrive(string scene)
+    private void OnLobbyArrive()
     {
-        if (scene != Hk1Lobby.Workshop && (Hk1Lobby.Active || scene != Lobby.SanctumScene
-            || !Sanctum.IsStatueSpot(returnStatue ?? deathReturn)))
+        if (!Sanctum.IsStatueSpot(returnStatue ?? deathReturn))
         {
             WorkshopBindings = Binding.None;
         }
-        // 走门只在前作神居里算数：前作神居中途放弃了（转场超时），迟到的到达按正常回大厅处理（审查）。
         deathReturn = null;
-        bool walk = hubWalk && Hk1Lobby.Active;
-        hubWalk = false;
-        if (walk)
-        {
-            // 前作神居里在房间之间走门：还在大厅里，只布置新房间。
-            SetState(LoomState.Lobby);
-            SetDeathRespawnToLobby();
-            OnHk1Arrive(scene);
-            GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居：走到 / hk1 godhome: walked into {scene}");
-            return;
-        }
         FinishRestore("arrived / 到达大厅");
         SaveGuard.SuppressLevelState = false;
         Bindings.Clear("arrived / 到达大厅");
@@ -1224,7 +958,7 @@ internal sealed partial class ModeController : MonoBehaviour
         // 从雕像开的战：游戏已经按回程门把人放在雕像前了（door_dreamReturn → bossReturnEntryGate），这里只核对。
         if (returnStatue != null)
         {
-            string want = (Hk1Lobby.Active ? Hk1Lobby.ReturnTo(returnStatue)?.Gate : Sanctum.ReturnGateName(returnStatue)) ?? "-";
+            string want = Sanctum.ReturnGateName(returnStatue) ?? "-";
             string via = HeroController.SilentInstance != null ? HeroController.SilentInstance.GetEntryGateName() : "";
             if (via == want)
             {
@@ -1235,18 +969,7 @@ internal sealed partial class ModeController : MonoBehaviour
                 GodhomePlugin.Log.LogWarning($"[Godhome] 没有从回程门进来 / did not come back through the return gate: want {want}, came via '{via}'");
             }
         }
-        if (Hk1Lobby.Active)
-        {
-            OnHk1Arrive(scene, returningFromFight: true);
-            if (scene == Hk1Lobby.Workshop && returnStatue != null)
-            {
-                Hk1Hall.WatchReturn(returnStatue);
-            }
-        }
-        else
-        {
-            StartCoroutine(Sanctum.BuildRoutine(LobbyAlive));
-        }
+        StartCoroutine(Sanctum.BuildRoutine(LobbyAlive));
         returnStatue = null;
         if (restoreFailed)
         {
@@ -1268,74 +991,6 @@ internal sealed partial class ModeController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// 前作神居的回程门是自己淡入的门（TransitionPoint.customFade，HeroController.EnterHeroSubFadeUp 就不调 FadeSceneIn），
-    /// 淡入由门上的 FSM（门前是 Boss Sequence Finish 的 Fade In）做，它只认“从这扇门里出去的”（前作门的 FSM 开门时记下）。
-    /// 没从门里出去就回到门前（开门动画没发起转场的 8 秒兜底，Hk1Doors.PendingWatch）就没人淡入，整屏一直黑（自检实测，
-    /// 淡入淡出的 FSM 一直停在 Scene Fade Out）。到场 5 秒后还停在那里，就照游戏自己的做法淡入（GameManager.FadeSceneIn）。
-    /// 0.10.8（PR #2）：每次进手办屋也看（以前只在从战斗回来时看）；手办屋里人已经能操作了就不等满 5 秒，0.3 秒后就补淡入
-    /// （进手办屋不再有雕石像的黑幕挡着，黑着却能走动更显眼）。只在到的还是这个房间时补。
-    /// 0.12.7：停在 Custom Fade 的白幕、黑幕也补（原初罪者、黑寡妇被缚后的演出留下的，见 Hk1FadeSceneIn.Covered）。
-    /// </summary>
-    private IEnumerator Hk1FadeGuard(int serial, string room)
-    {
-        // 逐帧累计、一帧最多算 ClockJumpCap（0.10.9，Codex 审查 0.10.9）：加载时一帧跳过 5 秒，不算等满了。
-        float elapsed = 0f;
-        while (elapsed < 5f)
-        {
-            if (State != LoomState.Lobby || fightSerial != serial)
-            {
-                yield break;
-            }
-            // 手办屋已经交还操作，转场留下的黑幕才可以掀开。
-            // Unity 对象用 != null 判（is 模式不认已销毁的对象）。
-            HeroController hero = HeroController.SilentInstance;
-            if (room == Hk1Lobby.Workshop && elapsed >= 0.3f
-                && !GameManager.instance.IsInSceneTransition && hero != null && hero.acceptingInput && !hero.controlReqlinquished)
-            {
-                break;
-            }
-            yield return null;
-            elapsed += SteadyDelta;
-        }
-        GameManager gm = GameManager.instance;
-        // 黑幕（Scene Fade Out），或者上一个场景的演出留下的白幕、黑幕（Custom Fade：原初罪者、黑寡妇被缚以后，见 Hk1FadeSceneIn.Covered）。
-        if (State == LoomState.Lobby && fightSerial == serial && Hk1Lobby.InHub && gm != null && Hk1FadeSceneIn.Covered(gm, out string fader)
-            && !gm.IsInSceneTransition && gm.GetSceneNameString() == room)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 入场后整屏仍被盖着，补发淡入 / screen still covered after entering {room} ({elapsed:0.00}s, fader {fader}), fading in.");
-            gm.FadeSceneIn();
-        }
-    }
-
-    /// <summary>
-    /// 到了温泉：马上淡入，1 秒、3 秒后还黑着再补（离开休息点、换了场次就停）。
-    /// 逐帧累计、一帧最多算 ClockJumpCap，而且每次复查之间至少隔一帧（0.10.9，Codex 审查 0.10.9）：一帧跳过 3 秒时，几次复查不挤在同一帧。
-    /// </summary>
-    private IEnumerator SpaFadeIn(int serial)
-    {
-        float[] at = { 0f, 1f, 3f };
-        float elapsed = 0f;
-        foreach (float t in at)
-        {
-            if (t > 0f)
-            {
-                do
-                {
-                    yield return null;
-                    elapsed += SteadyDelta;
-                }
-                while (elapsed < t);
-            }
-            GameManager gm = GameManager.instance;
-            if (State != LoomState.Rest || fightSerial != serial || gm == null || gm.IsInSceneTransition || gm.GetSceneNameString() != Hk1Lobby.Spa)
-            {
-                yield break;
-            }
-            Hk1FadeSceneIn.FadeInIfDark($"温泉 / GG_Spa +{t:0}s");
-        }
-    }
-
     /// <summary>等圣所搭好、黑幕揭开、人站好（最多 25 秒），再弹出万神殿的结算。期间离开大厅就不弹。</summary>
     private IEnumerator ShowResultWhenReady(PantheonResult r)
     {
@@ -1351,7 +1006,7 @@ internal sealed partial class ModeController : MonoBehaviour
             // 结算会接管操控和暂停，和面板抢着还原就会把暂停一直关着。
             bool otherUi = LoomUI.Instance == null || LoomUI.Instance.ChallengeBusy || LoomUI.Instance.ResultBusy;
             // 圣所先搭场景并揭开遮幕。两条路径都在打开结算前等待束缚图标、丝封和无伤光效。
-            if (!Hk1Lobby.Active && LoomUI.Instance?.CoverAlpha >= 0.02f)
+            if (LoomUI.Instance?.CoverAlpha >= 0.02f)
             {
                 yield return null;
                 continue;
@@ -1430,9 +1085,7 @@ internal sealed partial class ModeController : MonoBehaviour
         CurrentTier = Mathf.Clamp(tier, 0, 2);
         returnStatue = statue;
         if (WorkshopBindings != Binding.None && statue != null && GodhomeSave.IsGodhome(GameManager.instance)
-            && (Hk1Lobby.Active
-                ? GameManager.instance.GetSceneNameString() == Hk1Lobby.Workshop && Hk1Hall.SlotNamed(statue) != null
-                : GameManager.instance.GetSceneNameString() == Lobby.SanctumScene && Sanctum.Find(statue) != null))
+            && GameManager.instance.GetSceneNameString() == Lobby.Scene && Sanctum.Find(statue) != null)
         {
             Bindings.Apply(WorkshopBindings, GameManager.instance.playerData, "workshop " + b.Id);
         }
@@ -1509,17 +1162,15 @@ internal sealed partial class ModeController : MonoBehaviour
 
     /// <summary>
     /// 开始一次万神殿连战（门前的挑战面板选好束缚后）：拍一份快照（整串共用），套上束缚，进第一场。
-    /// 打完或作废都回到这扇门前（死亡照游戏自己的复活在长椅上醒来）。
+    /// 开殿前验证整条路线，快照贯穿所有战斗和休息点。
     /// </summary>
-    /// <param name="redirect">前作神居的门：开门动画放完后前作的 FSM 自己发起的转场，改它的目的地（不另起转场）。</param>
-    /// <param name="ignoreLock">只给万神殿自检用：没解锁的殿也开（自检的连战算调试辅助，不记录，不会因此解锁）。</param>
-    internal void StartPantheon(PantheonDef p, Binding bindings, GameManager.SceneLoadInfo? redirect = null, bool ignoreLock = false)
+    internal void StartPantheon(PantheonDef p, Binding bindings)
     {
         if (State != LoomState.Lobby || p.Bosses.Count == 0)
         {
             return;
         }
-        if (!PantheonUnlocked(p) && !(ignoreLock && DebugTools.Instance != null && DebugTools.Instance.SelfTestPrivileged))
+        if (!PantheonUnlocked(p) && DebugTools.Instance?.SelfTestPrivileged != true)
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 万神殿还没开 / pantheon locked: {p.Id}（要先完成 / requires {string.Join(", ", p.Requires)}）");
             return;
@@ -1565,12 +1216,7 @@ internal sealed partial class ModeController : MonoBehaviour
         pendingResult = null;
         Bindings.Apply(Run.Bindings, GameManager.instance.playerData, "pantheon " + p.Id);
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿开始 / pantheon started: {Run}");
-        if (redirect != null)
-        {
-            // 前作门的转场是梦境式的淡出（前作的视觉效果），改回普通的。
-            redirect.Visualization = GameManager.SceneLoadVisualizations.Default;
-        }
-        BeginBoss(p.Bosses[0], firstFight: true, redirect);
+        BeginBoss(p.Bosses[0], firstFight: true, null);
         HookDamage();
     }
 
@@ -1649,8 +1295,8 @@ internal sealed partial class ModeController : MonoBehaviour
             RunGear gear = RunGear.Take(pd);
             var supply = new RunToolSupply(pd);
             bool refreshTools = pd.HasStoredMemoryState || ToolItemManager.ActiveState != ToolsActiveStates.Active;
-            // 直连下一场（!rest）或进入前作温泉时都要在进场后重申剩余工具弹药，防止记忆区 EnteredNewMapZone 覆盖掉剩余次数。
-            run.CarrySupply = (!rest || Hk1Spa.Usable) ? supply : null;
+            // 记忆区域的入场流程会覆盖工具存量，直连战斗时要在进场后重新应用。
+            run.CarrySupply = rest ? null : supply;
             SaveGuard.RestoreKeep(GameManager.instance, "pantheon next / 万神殿下一场", beforeEvents: live =>
             {
                 // 完整核对快照后、清理记忆区临时用量之前，放回实战配装和剩余次数。
@@ -1694,7 +1340,7 @@ internal sealed partial class ModeController : MonoBehaviour
         // 仍在旧场景、仍是旧场次：下一场 BeginBoss 会换编号并登记新的角色所有权。
         // 不能挪到新场景 FinishedEnteringScene 后，那时新 Boss 的开场可能已经拿走控制。
         heroRecovery.LeaveFight(GameManager.instance, fightSerial, "pantheon next / 万神殿下一场");
-        // 血、丝、蓝血和换场前一样；丝轴在进下一场（或温泉）后再对一次（0.12.5 排查第 2 项：拷回快照时丝轴可能画过别的值）。
+        // 血、丝、蓝血和换场前一样；丝轴在进下一场后再对一次（0.12.5 排查第 2 项：拷回快照时丝轴可能画过别的值）。
         run.Carry = (pd.health, pd.silk, pd.healthBlue + queuedBlue);
         // 从这里到旧场景卸载：玩家还能缚丝，回血、花丝、建筑师的现场打造都要记进去（CarryLatePatches，0.13.2）。
         run.CarryLate = true;
@@ -1708,13 +1354,6 @@ internal sealed partial class ModeController : MonoBehaviour
             BeginBoss(run.Current, firstFight: false, redirect);
         }
     }
-
-    /// <summary>
-    /// 万神殿的休息点。用前作神居时照前作，是前作的温泉 GG_Spa（从前作 Boss 场景都有的 door_dreamEnter 走进来，
-    /// 前作的场景控制器放前作的连战转场，Hk1Spa）；不然是本作的长椅房间，醒来坐在长椅上。
-    /// </summary>
-    private static (string Scene, string Gate, bool Respawning) RestStop()
-        => Hk1Spa.Usable ? (Hk1Lobby.Spa, Hk1Lobby.DreamEnterGate, false) : (PantheonCatalog.RestScene, PantheonCatalog.RestMarker, true);
 
     /// <summary>
     /// 上一场的演出把 HUD 收起来了，叫回来。HUD 本来就在就什么都不做。
@@ -1907,16 +1546,16 @@ internal sealed partial class ModeController : MonoBehaviour
         SetState(LoomState.ToRest);
         lobbyAttempts = 0;
         SetDeathRespawnToLobby();
-        (string scene, string gate, bool respawning) = RestStop();
-        Hk1Spa.BeforeLoad(scene);
+        string scene = PantheonCatalog.RestScene;
+        string gate = PantheonCatalog.RestMarker;
         if (redirect != null)
         {
             retriedTransition = false;
-            Redirect(GameManager.instance, redirect, scene, gate, respawning, "pantheon rest / 万神殿休息点");
+            Redirect(GameManager.instance, redirect, scene, gate, respawning: true, "pantheon rest / 万神殿休息点");
         }
         else
         {
-            Transition(scene, gate, respawning);
+            Transition(scene, gate, respawning: true);
         }
     }
 
@@ -2230,9 +1869,7 @@ internal sealed partial class ModeController : MonoBehaviour
             return false;
         }
         SetDeathRespawnToLobby();
-        // 前作神居：照前作，战斗里死了回到这尊雕像、这扇门前。前作在神居的 Boss 场景（地图区 GODS_GLORY）里死亡是梦境死亡
-        // （HK1 HeroController.Die），走 door_dreamReturn，EnterHero 换成 bossReturnEntryGate，人回到雕像、门前（反编译核实）。
-        // 我们照样走丝之歌的非致死复活，只把落点换成那里（复活转场里改道，FilterTransition）。
+        // 保留本战的非致死复活点，直到游戏发起复活转场。
         deathReturn = State is LoomState.Fight or LoomState.ToFight or LoomState.Won or LoomState.Rest or LoomState.ToRest
             ? returnStatue
             : null;
@@ -2242,9 +1879,6 @@ internal sealed partial class ModeController : MonoBehaviour
         pendingReturn = null;
         pendingReturnFault = false;
         returnStatue = null;
-        // 前作神居：挂着的开门请求作废，走门的标记清掉（复活转场按死亡处理）。
-        hubWalk = false;
-        Hk1Doors.ClearPending();
         if (State is LoomState.Fight or LoomState.ToFight or LoomState.Won)
         {
             LastResult = FightResult.Died;
@@ -2274,16 +1908,14 @@ internal sealed partial class ModeController : MonoBehaviour
     /// 游戏要预加载一个场景（ScenePreloader：死亡时按复活点预加载，场景里的预加载组件、走近出口时按目的地预加载）。
     /// 这个场景的转场会不会被 FilterTransition 改道去别处。会的话就不该预加载：预加载的场景加载完不激活，
     /// 会挡住后面的场景加载，而 SceneLoad 要等目标场景加载完才去激活别的预加载 —— 互相等，卡在加载里。
-    /// 实机：前作神居里战斗中死亡，游戏预加载圣所 Weave_07，复活转场改道去 GG_Atrium，卡了 90 秒没进去（Codex 审查 #1）。
     /// </summary>
     internal bool WouldRedirect(string scene)
     {
         switch (State)
         {
             case LoomState.ToLobby:
-                return !hubWalk && !Lobby.Is(scene);
             case LoomState.Lobby:
-                return Hk1Lobby.Active ? !Hk1Lobby.IsHub(scene) : scene != Lobby.Scene;
+                return !Lobby.Is(scene);
             case LoomState.Fight:
             case LoomState.Won:
                 return CurrentBoss == null || !CurrentBoss.AllowScenes.Contains(scene);
@@ -2303,8 +1935,8 @@ internal sealed partial class ModeController : MonoBehaviour
     private static void SetDeathRespawnToLobby()
     {
         PlayerData pd = PlayerData.instance;
-        pd.nonLethalRespawnScene = Lobby.SanctumScene;
-        pd.nonLethalRespawnMarker = Lobby.SanctumMarker;
+        pd.nonLethalRespawnScene = Lobby.Scene;
+        pd.nonLethalRespawnMarker = Lobby.Marker;
     }
 
     /// <summary>
@@ -2467,37 +2099,11 @@ internal sealed partial class ModeController : MonoBehaviour
         {
             if (info.IsFirstLevelForPlayer && gm.RespawningHero && GodhomeSave.IsGodhome(gm))
             {
-                // 读神居存档的第一次加载（还没接管，状态是 Off）：在这里定实际落在哪（0.10.8，PR #2）。
-                // 到 0.10.7 是先落在存档里的本作场景（黑幕挡着），接管以后再转去前厅，多加载一个场景、多等一次。
-                // 现在：有前作就直接进前作神居，落在上次坐过的大厅长椅（GodhomeSaveData.HubBenchScene），没坐过落在前厅的默认落点；
-                // 没有前作照旧落在织忆圣所的长椅。存档里的复活点还是本作的场景（先 SetLobbyCheckpoint；这里改的前作落点只在内存里，
-                // 写盘时 SaveSanitizePatch 换回去，接管时 TryAttach 也会改回）。
-                // 游戏的 GetRespawnInfo 这时可能已经把读不到的场景换成了 Tut_01，所以不看 info 里原来的目的地。
-                // 没有本作场景垫底：前作房间加载失败时转场超时的重试（CheckTransitionTimeout）管不到这一次（状态还是 Off），
-                // 靠 Hk1Lobby.Decide 事先确认三个房间的场景包都在。
+                // GetRespawnInfo 可能已把旧版本不可用的复活场景改成 Tut_01，始终从本作长椅载入。
                 gm.playerData.ResetTempRespawn();
                 GodhomeSave.SetLobbyCheckpoint(gm.playerData);
-                string scene = Lobby.SanctumScene;
-                string marker = Lobby.SanctumMarker;
-                if (Hk1Lobby.Decide())
-                {
-                    string? saved = GodhomePlugin.Instance.SaveData?.HubBenchScene;
-                    bool hasBench = Hk1Lobby.HasHubBench(saved);
-                    scene = hasBench ? saved! : Hk1Lobby.Atrium;
-                    marker = hasBench ? Hk1Lobby.BenchMarker(scene) : Hk1Lobby.ArriveMarker;
-                    gm.playerData.respawnScene = scene;
-                    gm.playerData.respawnMarkerName = marker;
-                    gm.playerData.respawnType = hasBench ? 1 : 0;
-                    ArmFirstLoadHk1Watchdog(scene);
-                }
-                Redirect(gm, info, scene, marker, respawning: true, "神居读档 / godhome save entry");
+                Redirect(gm, info, Lobby.Scene, Lobby.Marker, respawning: true, "神居读档 / godhome save entry");
             }
-            return;
-        }
-        // 试验：正在试原生转场进前作场景，放行这一个（Debug.Hk1ProbeMode = native）。
-        if (Hk1Gate.NativeScene != null && info.SceneName == Hk1Gate.NativeScene)
-        {
-            GodhomePlugin.Log.LogInfo($"[Godhome] 前作试验：放行转场 / hk1 probe: letting the transition to {info.SceneName}@{info.EntryGateName} through");
             return;
         }
         if (ourTransition)
@@ -2525,82 +2131,19 @@ internal sealed partial class ModeController : MonoBehaviour
         switch (State)
         {
             case LoomState.ToLobby:
-                if (hubWalk)
-                {
-                    // 前作神居里走门的路上（不该再有转场）：照游戏的走。
-                    return;
-                }
                 // 战斗中死亡后游戏自己发起的复活转场：这时才把快照拷回（死亡演出已经结束）。
                 // 非致死复活本来就指向圣所。即便目标场景相同，也要换掉临时长椅和入口。
                 returnStatue = null;
                 RestoreForLobby("death / 死亡");
-                if (!Hk1Lobby.Active && deathReturn is string origin && Sanctum.HasReturnSpot(origin))
+                if (deathReturn is string origin && Sanctum.HasReturnSpot(origin))
                 {
                     gm.playerData.ResetTempRespawn();
-                    Redirect(gm, info, Lobby.SanctumScene, Hk1Lobby.DeathReturnPrefix + origin, respawning: true, $"death: back to {origin}");
+                    Redirect(gm, info, Lobby.Scene, Sanctum.DeathReturnPrefix + origin, respawning: true, $"death: back to {origin}");
                     return;
                 }
                 if (!Lobby.Is(target))
                 {
-                    if (Hk1Lobby.Active && (gm.RespawningHero || deathReturn != null))
-                    {
-                        // 复活落点先看临时复活点（HeroController.LocateSpawnPoint）。非致死死亡把它设成了圣所的长椅，
-                        // 在大厅里死的没有快照把它还原：改道去前作前厅时清掉，落在我们给的死亡复活点（Codex 审查）。
-                        gm.playerData.ResetTempRespawn();
-                        // 战斗里死的：照前作回到雕像、门前（场景加载时在回程门那里放了复活点，Hk1Lobby.AddDeathMarker）。
-                        // 落点留到真正到了大厅（OnLobbyArrive）才清：走错场景要重试时还用得上。
-                        string? spot = deathReturn;
-                        (string Scene, string Marker)? back = spot != null ? Hk1Lobby.DeathReturn(spot) : null;
-                        if (back != null)
-                        {
-                            Redirect(gm, info, back.Value.Scene, back.Value.Marker, respawning: true, $"death: back to {spot} / 死后回到雕像、门前");
-                            return;
-                        }
-                    }
                     Redirect(gm, info, lobby, Lobby.Marker, respawning: true, "to lobby");
-                }
-                return;
-            case LoomState.Lobby when Hk1Lobby.Active && Hk1Doors.Pending is (PantheonDef pDef, Binding pBind, _) && !Hk1Lobby.IsHub(target):
-                // 前作的门：开门动画放完，前作的 FSM 发起转场（去前作的第一个 Boss 场景）：改成本作万神殿的第一场。
-                Hk1Doors.ClearPending();
-                Hk1Lobby.ReleaseHero();
-                GodhomePlugin.Log.LogInfo($"[Godhome] 前作的门：开门动画放完，开始万神殿 / hk1 door: animation done, starting pantheon {pDef.Id}（前作的目的地 / hk1 target {target}@{info.EntryGateName}）");
-                StartPantheon(pDef, pBind, info);
-                if (State != LoomState.ToFight)
-                {
-                    // 没开成（存档中、快照还在……）：回到这扇门前（前作的回程门），不去前作的 Boss 场景。
-                    (string Scene, string Gate)? back = Hk1Lobby.ReturnTo(DoorSpot(pDef.Id));
-                    hubWalk = true;
-                    SetState(LoomState.ToLobby);
-                    lobbyAttempts = 0;
-                    if (back != null)
-                    {
-                        gm.playerData.bossReturnEntryGate = back.Value.Gate;
-                        Redirect(gm, info, back.Value.Scene, Arena.ReturnGate, respawning: false, "hk1 door: pantheon did not start");
-                    }
-                    else
-                    {
-                        Redirect(gm, info, lobby, Lobby.Marker, respawning: true, "hk1 door: pantheon did not start");
-                    }
-                    info.Visualization = GameManager.SceneLoadVisualizations.Default;
-                }
-                return;
-            case LoomState.Lobby when Hk1Lobby.Active:
-                // 前作神居：前厅、屋顶、手办屋之间走前作自己的门（场景的位置在 FillLocation 里补上）；
-                // 去别的地方（前作神居外的房间，没有搬过来）一律送回前厅。
-                // 选了门还没开门就走到别的前作房间：那次开门请求作废（Codex 审查）。
-                Hk1Doors.ClearPending();
-                hubWalk = true;
-                SetDeathRespawnToLobby();
-                SetState(LoomState.ToLobby);
-                lobbyAttempts = 0;
-                if (!Hk1Lobby.IsHub(target))
-                {
-                    Redirect(gm, info, lobby, Lobby.Marker, respawning: true, "hk1 godhome: room not ported");
-                }
-                else
-                {
-                    GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居：走门 / hk1 godhome: walking to {target}@{info.EntryGateName}");
                 }
                 return;
             case LoomState.Lobby:
@@ -2608,7 +2151,7 @@ internal sealed partial class ModeController : MonoBehaviour
                 SetDeathRespawnToLobby();
                 SetState(LoomState.ToLobby);
                 lobbyAttempts = 0;
-                Redirect(gm, info, lobby, Lobby.SanctumMarker, respawning: true, "the Loom has no exit");
+                Redirect(gm, info, lobby, Lobby.Marker, respawning: true, "the Loom has no exit");
                 return;
             case LoomState.ToFight:
                 if (CurrentBoss != null && (target == CurrentBoss.EntryScene || target == CurrentBoss.Scene || CurrentBoss.AllowScenes.Contains(target)))
@@ -2639,8 +2182,6 @@ internal sealed partial class ModeController : MonoBehaviour
                 {
                     WinRedirects++;
                     outgoingScene = SceneManager.GetActiveScene().handle;
-                    // 演出自行切场时没有 OutRoutine，要补同一个事件的声音，包括最后一场。
-                    Hk1Battle.PlayChime(SceneManager.GetActiveScene(), WonTransition);
                 }
                 if (State == LoomState.Fight)
                 {
@@ -2732,7 +2273,7 @@ internal sealed partial class ModeController : MonoBehaviour
             case LoomState.ToLobby:
                 if (Lobby.Is(scene))
                 {
-                    OnLobbyArrive(scene);
+                    OnLobbyArrive();
                 }
                 else if (++lobbyAttempts <= 3)
                 {
@@ -2752,7 +2293,6 @@ internal sealed partial class ModeController : MonoBehaviour
                     // 不丢快照、不放开场景状态（Codex 审查 0.8.0）：人还在别的场景，之后的存档只写快照，
                     // 这个场景的状态也不写进数据；快照在，就不能再开战，回标题重新读档时才清掉。
                     Arena.Clear();
-                    Hk1Spa.ClearSetup();
                     UnhookRestUnloading();
                     restoreFailed = true;
                     // 这次回程作废：落点不留给以后的回程。
@@ -2801,8 +2341,6 @@ internal sealed partial class ModeController : MonoBehaviour
                     }
                     ShowBanner(L.F("BANNER_FIGHT", CurrentBoss.DisplayName), 3f);
                     GodhomePlugin.Log.LogInfo($"[Godhome] 进入战场 / arena entered: {scene}");
-                    // 前作神居：揭开加载时盖上的前作连战转场（前作 BossSceneController.Start 的 GG TRANSITION IN）。
-                    Hk1Battle.Reveal();
                     // 场地在加载时已经改好（Arena.Prepare）；人应该是从 door_dreamEnter 进来的。不是（门没建成、游戏退回了别的入口）
                     // 就不在没改过的原场景里打，下一帧回大厅。
                     if (!Arena.OnHeroEntered(this))
@@ -2829,10 +2367,9 @@ internal sealed partial class ModeController : MonoBehaviour
                 {
                     break;
                 }
-                Hk1Spa.Arrived();
-                if (scene != RestStop().Scene)
+                if (scene != PantheonCatalog.RestScene)
                 {
-                    GodhomePlugin.Log.LogWarning($"[Godhome] 去休息点时到了别的场景，这次万神殿作废 / reached {scene} instead of the rest stop {RestStop().Scene}; dropping the run");
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 去休息点时到了别的场景，这次万神殿作废 / reached {scene} instead of the rest stop {PantheonCatalog.RestScene}; dropping the run");
                     StartCoroutine(NextFrame(() =>
                     {
                         if (State == LoomState.ToRest)
@@ -2846,33 +2383,18 @@ internal sealed partial class ModeController : MonoBehaviour
                 SaveGuard.SuppressLevelState = false;
                 SetState(LoomState.Rest);
                 SetDeathRespawnToLobby();
-                if (scene == Hk1Lobby.Spa)
+                if (Run.Carry is { } carry)
                 {
-                    ReapplyCarry();
+                    gm.playerData.silk = Mathf.Clamp(carry.Silk, 0, gm.playerData.CurrentSilkMax);
+                    HeroController.SilentInstance?.RefreshSilk();
+                    Run.Carry = null;
                     SyncSilkHud("rest stop / 休息点");
                 }
-                else
-                {
-                    // 备用休息房直接在本作长椅上醒来，照原来的规则补给。
-                    if (Run.Carry is { } carry)
-                    {
-                        gm.playerData.silk = Mathf.Clamp(carry.Silk, 0, gm.playerData.CurrentSilkMax);
-                        HeroController.SilentInstance?.RefreshSilk();
-                        Run.Carry = null;
-                        SyncSilkHud("rest stop / 休息点");
-                    }
-                    Run.CarrySupply = null;
-                    HeroController.SilentInstance?.MaxHealth();
-                    RunToolSupply.RefillAtRest(gm.playerData);
-                }
+                Run.CarrySupply = null;
+                HeroController.SilentInstance?.MaxHealth();
+                RunToolSupply.RefillAtRest(gm.playerData);
                 PantheonLifeblood.Arrive(SceneManager.GetSceneByName(scene));
                 GodhomePlugin.Log.LogInfo($"[Godhome] 到了休息点 / at the rest stop: {scene}（下一场 / next {Run.Current.Id}，{Run}）");
-                if (scene == Hk1Lobby.Spa)
-                {
-                    // 温泉的入口门是“自己淡入”的门（前作由场景控制器的转场揭开），丝之歌不替它淡入，整屏一直黑（自检截图实测）。
-                    StartCoroutine(SpaFadeIn(fightSerial));
-                }
-                Hk1Battle.Reveal();
                 break;
         }
     }
@@ -2893,8 +2415,6 @@ internal sealed partial class ModeController : MonoBehaviour
 
     /// <summary>
     /// 这一帧算走的真实时间，最多 ClockJumpCap 秒。给自己用 unscaledDeltaTime 一帧帧累加的等待、万神殿用时用
-    /// （0.10.9 起 Arena、Hk1Lobby、结算和 HUD 的等待也都用它；界面淡入淡出这种动画不用）
-    /// （前作连战转场的看门狗 Hk1Battle：p5 全束缚自检第 18 场时钟一帧跳了 87.7 秒，“盖住 15 秒没等到揭开”当场撤了遮盖）。
     /// </summary>
     internal static float SteadyDelta => Mathf.Min(Time.unscaledDeltaTime, ClockJumpCap);
 
@@ -2938,7 +2458,7 @@ internal sealed partial class ModeController : MonoBehaviour
         {
             fightStart += dt;
             fightEnd += dt;
-            wonLeavingAt += dt;
+            hazardStarted += dt;
         }
     }
 
@@ -2969,15 +2489,7 @@ internal sealed partial class ModeController : MonoBehaviour
                 // 切场景卡住是技术故障，不记万神殿的尝试（Codex 审查 0.9.0 第二轮 #7）。
                 FailRun("transition timed out / 切场景超时", countAttempt: false);
             }
-            if (State == LoomState.ToLobby && Hk1Lobby.Active)
-            {
-                // 回前作神居卡住了：回标题重新读档以后改用织忆圣所，不再卡在同一个地方（Codex 审查）。
-                Hk1Lobby.Abandon("the transition to the hk1 hub never finished / 进前作神居一直没完成");
-                // 和重试那条路一样清掉走门标记：迟到的到达不能按“走门”处理（那样不搭圣所、不回血、不存档，审查）。
-                hubWalk = false;
-            }
             Arena.Clear();
-            Hk1Spa.ClearSetup();
             UnhookRestUnloading();
             Bindings.Clear("transition timed out / 切场景超时");
             if (SaveGuard.Active)
@@ -3001,12 +2513,6 @@ internal sealed partial class ModeController : MonoBehaviour
         switch (State)
         {
             case LoomState.ToLobby:
-                if (Hk1Lobby.Active)
-                {
-                    // 前作神居的房间没进去（加载失败）：这次改用织忆圣所，重试去圣所（Codex 审查）。
-                    Hk1Lobby.Abandon("the transition to the hk1 hub timed out / 进前作神居超时");
-                    hubWalk = false;
-                }
                 RestoreForLobby("timeout / 超时");
                 GoLobby();
                 break;
@@ -3019,18 +2525,7 @@ internal sealed partial class ModeController : MonoBehaviour
                 Transition(CurrentBoss.EntryScene, Arena.EnterGate, respawning: false);
                 break;
             case LoomState.ToRest:
-                {
-                    Hk1Spa.ClearSetup();
-                    // 前作温泉超时重试直接退回本作休息点，避免重复卡在损坏的前作温泉包。
-                    // 温泉要一起标成用不了：到场时按 RestStop() 核对场景，它还答温泉的话，到了备用房间反而算“进错场景”、连战作废（0.25.0）。
-                    if (Hk1Spa.Usable)
-                    {
-                        Hk1Assets.MarkSceneFailed(Hk1Lobby.Spa, "the transition to the rest stop timed out / 去休息点超时");
-                    }
-                    (string scene, string gate, bool respawning) = RestStop();
-                    Hk1Spa.BeforeLoad(scene);
-                    Transition(scene, gate, respawning);
-                }
+                Transition(PantheonCatalog.RestScene, PantheonCatalog.RestMarker, respawning: true);
                 break;
         }
         retriedTransition = true;
@@ -3053,7 +2548,6 @@ internal sealed partial class ModeController : MonoBehaviour
         {
             GodhomePlugin.Log.LogInfo($"[Godhome] 状态 / state {State} → {s}");
             transitionGaveUp = false;
-            wonLeaving = false;
             waitingForHazard = false;
         }
         State = s;

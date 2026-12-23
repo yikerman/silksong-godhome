@@ -7,7 +7,7 @@ namespace Godhome;
 /// [Godhome] 一次万神殿连战（照前作 BossSequenceController.BossSequenceData：束缚、计时、受过伤没有、打到第几个）。
 /// 整串用开始时拍的一份快照：每场之间把快照拷回实时数据（上一场改过的剧情标记、场景状态都撤掉），
 /// 带到下一场的只有（前作 FinishBossScene 也是带着血和灵魂直接进下一个场景）：
-/// - 血、丝：进入战场和温泉都带，备用休息房在长椅上醒来时补给；
+/// - 血、丝随场携带，休息点长椅补满血并保留丝；
 /// - 蓝血（PlayerData.healthBlue）：一直带，用掉的不补回来、途中得到的不丢（Codex 审计 0.10.3 F04）；长椅照游戏的规矩清掉；
 /// - 配装（纹章、装着的工具，见 RunGear）：一直带，休息点长椅上换的管到这次连战结束（F03）。
 /// 工具的剩余次数和药液储备随场携带，在休息点的长椅补充工具次数。
@@ -76,7 +76,7 @@ internal sealed class PantheonRun
     internal HeroController? DamageHook { get; set; }
 
     /// <summary>
-    /// 带到下一场的血、丝和蓝血。温泉休息点也带入这三项。进场后再设一次：进入游戏自己的记忆区域时，
+    /// 带到下一场的血、丝和蓝血。进场后再设一次：进入游戏自己的记忆区域时，
     /// GameManager.EnteredNewMapZone 会 MaxHealthKeepBlue 回满血（Codex 审查 0.8.0），场景加载完才发生，比我们换场时设的值晚。
     /// </summary>
     internal (int Hp, int Silk, int Blue)? Carry { get; set; }

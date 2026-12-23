@@ -1,9 +1,6 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.SceneManagement;
@@ -41,58 +38,6 @@ internal sealed class PantheonLifeblood : MonoBehaviour, IHitResponder
 
     private static int SeedsFor(int marks) => marks >= 16 ? 5 : marks >= 12 ? 4 : marks >= 8 ? 3 : 0;
 
-    internal static void RefreshHub(Scene scene)
-    {
-        if (!scene.IsValid() || !scene.isLoaded || !GodhomeSave.IsGodhome(GameManager.UnsafeInstance))
-        {
-            return;
-        }
-        int marks = CompletedBindings(GodhomePlugin.Instance.Records);
-        bool open = SeedsFor(marks) > 0;
-        // 前作的装饰脚本直接查 PlayerData 字段，绕过门锁调用的 GetBool。等场景激活后再更新。
-        if (scene.name == Hk1Lobby.Atrium && scene.GetRootGameObjects().FirstOrDefault(r => r.name == "blue_vine_set") is { } vines)
-        {
-            if (vines.TryGetComponent<DeactivateIfPlayerdataFalse>(out var gate))
-            {
-                gate.enabled = false;
-            }
-            vines.SetActive(open);
-        }
-        if (scene.name == Hk1Lobby.BlueRoom && open && scene.GetRootGameObjects().FirstOrDefault(r => r.name == "gg_blue_core") is { } core)
-        {
-            core.SetActive(false);
-        }
-        GodhomePlugin.Log.LogInfo($"[Godhome] 蓝血门 / lifeblood door: {scene.name}, slot {GameManager.instance.profileID}, bindings {marks}, seeds {SeedsFor(marks)}");
-    }
-
-    // 原版门心、藤蔓和蓝茧会在 Start 里读取前作字段。温泉加载后先停掉原版开关，
-    // 等玩家实际抵达、连战状态已切到 Rest 时再读取该槽记录并显示。
-    internal static void PrepareSpa(GameObject[] roots)
-    {
-        if (roots.FirstOrDefault(r => r.name == "blue stuff") is not { } vines)
-        {
-            return;
-        }
-        if (vines.TryGetComponent<DeactivateIfPlayerdataFalse>(out var gate))
-        {
-            gate.enabled = false;
-        }
-        if (vines.TryGetComponent<PlayMakerFSM>(out var bindings))
-        {
-            bindings.enabled = false;
-        }
-        if (vines.GetComponentInChildren<HealthCocoon>(true) is { } cocoon)
-        {
-            cocoon.enabled = false;
-            if (cocoon.TryGetComponent<PersistentBoolItem>(out var persistent))
-            {
-                persistent.enabled = false;
-            }
-            // Hit 调用 IHitResponder 时不检查组件的 enabled，配好蓝虫后才开放茧的碰撞。
-            cocoon.gameObject.SetActive(false);
-        }
-    }
-
     internal static void Arrive(Scene scene)
     {
         var mode = ModeController.Instance;
@@ -109,12 +54,6 @@ internal sealed class PantheonLifeblood : MonoBehaviour, IHitResponder
         int marks = CompletedBindings(GodhomePlugin.Instance.Records);
         int seeds = SeedsFor(marks);
         GodhomePlugin.Log.LogInfo($"[Godhome] 休息房蓝血 / rest lifeblood: {scene.name}, slot {GameManager.instance.profileID}, bindings {marks}, seeds {seeds}");
-        GameObject? vines = scene.name == Hk1Lobby.Spa ? roots.FirstOrDefault(r => r.name == "blue stuff") : null;
-        var cocoon = vines != null ? vines.GetComponentInChildren<HealthCocoon>(true) : null;
-        if (vines != null)
-        {
-            vines.SetActive(seeds > 0);
-        }
         if (seeds == 0)
         {
             return;
@@ -123,39 +62,23 @@ internal sealed class PantheonLifeblood : MonoBehaviour, IHitResponder
         SceneManager.MoveGameObjectToScene(go, scene);
         var reward = go.AddComponent<PantheonLifeblood>();
         reward.count = seeds;
-        reward.StartCoroutine(reward.Load(cocoon, roots));
+        reward.StartCoroutine(reward.Load(roots));
     }
 
-    private IEnumerator Load(HealthCocoon? cocoon, GameObject[] roots)
+    private IEnumerator Load(GameObject[] roots)
     {
         yield return null;
-        // 在前作场景优先使用 Health Scuttler。部分重打包版本不能反序列化旧版喷出物的 prefab 字段。
-        GameObject? seed = cocoon != null ? Resources.FindObjectsOfTypeAll<ScuttlerControl>()
-            .FirstOrDefault(s => s.name == "Health Scuttler" && !s.gameObject.scene.IsValid())?.gameObject : null;
-        if (seed == null)
+        flyerAsset = GameAssetBundle.Borrow<GameObject>(Pool, "Assets/Prefabs/Items/Health Flyer.prefab", FlyerAssets);
+        if (flyerAsset.IsValid())
         {
-            flyerAsset = GameAssetBundle.Borrow<GameObject>(Pool, "Assets/Prefabs/Items/Health Flyer.prefab", FlyerAssets);
-            if (flyerAsset.IsValid())
-            {
-                yield return flyerAsset;
-                seed = flyerAsset.Status == AsyncOperationStatus.Succeeded ? flyerAsset.Result : null;
-            }
+            yield return flyerAsset;
         }
+        var seed = flyerAsset.IsValid() && flyerAsset.Status == AsyncOperationStatus.Succeeded ? flyerAsset.Result : null;
         if (seed == null)
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 休息点没有可用的生命籽 / rest lifeseed prefab unavailable: {(flyerAsset.IsValid() ? flyerAsset.OperationException?.Message : Pool)}");
             yield break;
         }
-        if (cocoon != null)
-        {
-            ConfigureCocoon(cocoon, seed, count);
-            cocoon.gameObject.SetActive(true);
-            cocoon.enabled = true;
-            GodhomePlugin.Log.LogInfo($"[Godhome] 原版蓝茧 / spa cocoon: {cocoon.transform.position}, active {cocoon.gameObject.activeInHierarchy}, {count} × {seed.name}");
-            yield break;
-        }
-
-        // 丝之歌的备用长椅房，用本作蓝果的画面和生命血飞虫。果实本身没有拾取行为。
         var bench = roots.SelectMany(r => r.GetComponentsInChildren<PlayMakerFSM>(true)).FirstOrDefault(pm => pm.FsmName == "Bench Control");
         if (bench == null)
         {
@@ -185,44 +108,7 @@ internal sealed class PantheonLifeblood : MonoBehaviour, IHitResponder
         box.size = bounds.size;
         box.isTrigger = true;
         shell = box;
-        GodhomePlugin.Log.LogInfo($"[Godhome] 备用蓝茧 / bench cocoon: {transform.position}, {count} × {seed.name}");
-    }
-
-    private static void ConfigureCocoon(HealthCocoon cocoon, GameObject seed, int seeds)
-    {
-        // 丝之歌保留了原茧的打击、碎片、声音和抛出逻辑，删掉了前作的 SetScuttlerAmount。
-        FieldInfo field = AccessTools.Field(typeof(HealthCocoon), "flingPrefabs");
-        var entries = (Array?)field.GetValue(cocoon);
-        Type type = field.FieldType.GetElementType()!;
-        FieldInfo prefab = AccessTools.Field(type, "Prefab");
-        var valid = entries?.Cast<object>().Where(e => e != null && (GameObject?)prefab.GetValue(e) != null).ToList()
-            ?? new List<object>();
-        object? bugs = valid.Find(e =>
-        {
-            var item = (GameObject)prefab.GetValue(e);
-            return item == seed || item.GetComponent<ScuttlerControl>() != null || item.GetComponent<HealthFlyer>() != null;
-        });
-        if (bugs == null)
-        {
-            bugs = Activator.CreateInstance(type);
-            prefab.SetValue(bugs, seed);
-            AccessTools.Field(type, "MinSpeed").SetValue(bugs, 10f);
-            AccessTools.Field(type, "MaxSpeed").SetValue(bugs, 15f);
-            AccessTools.Field(type, "MinAngle").SetValue(bugs, 40f);
-            AccessTools.Field(type, "MaxAngle").SetValue(bugs, 140f);
-            valid.Add(bugs);
-        }
-        AccessTools.Field(type, "MinAmount").SetValue(bugs, seeds);
-        AccessTools.Field(type, "MaxAmount").SetValue(bugs, seeds);
-        var configured = Array.CreateInstance(type, valid.Count);
-        valid.ToArray().CopyTo(configured, 0);
-        field.SetValue(cocoon, configured);
-        // 旧茧没有丝之歌新增的震屏配置。
-        var shake = AccessTools.Field(typeof(HealthCocoon), "deathCameraShake");
-        if (shake.GetValue(cocoon) == null)
-        {
-            shake.SetValue(cocoon, new CameraShakeTarget());
-        }
+        GodhomePlugin.Log.LogInfo($"[Godhome] 休息点蓝茧 / bench cocoon: {transform.position}, {count} × {seed.name}");
     }
 
     public IHitResponder.HitResponse Hit(HitInstance hit)

@@ -31,7 +31,7 @@ internal enum Binding
 }
 
 /// <summary>
-/// [Godhome] 万神殿的束缚。在万神殿连战或手办屋雕像挑战期间生效（ModeController 开始时 Apply、结束或作废时 Clear）。
+/// [Godhome] 万神殿的束缚。在万神殿连战或长廊雕像挑战期间生效（ModeController 开始时 Apply、结束或作废时 Clear）。
 /// 面具、纹章、灵丝不改存档数据，全部用补丁在读取的地方改结果（存档里的装备、上限都原样留着）。
 /// 织针是例外（0.10.8，PR #2）：连战期间直接压低实时数据里的 nailUpgrades。存档不受影响：快照在 Apply 之前拍
 /// （ModeController.StartPantheon / StartFight），战斗期间存档只写快照；Clear 时改回原来的等级。
@@ -323,7 +323,7 @@ internal static class BindMaskValuePatch
 /// <summary>
 /// 面具束缚下回满血，血量停在束缚的上限（0.23.0）。原版 PlayerData.AddHealth 回到上限时写的是没束缚的 maxHealth
 /// （前作留下的写法，受伤时 TakeHealth 再压回来），10 格血的档在 5 格束缚下就成了 10/5。血条看不出来，
-/// 但深海珍珠的护盾按这个数找最后一格，会挂到藏起来的第 10 格上。开战、长椅（PlayerData.MaxHealth）和温泉回血
+/// 但深海珍珠的护盾按这个数找最后一格，会挂到藏起来的第 10 格上。开战和长椅回血（PlayerData.MaxHealth）
 /// 本来就停在束缚的上限，这里和它们一致。排在 CarryLateHealPatch 前面，那边按压过的数记回血。
 /// </summary>
 [HarmonyPatch(typeof(PlayerData), nameof(PlayerData.AddHealth), new[] { typeof(int) })]

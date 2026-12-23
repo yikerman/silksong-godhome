@@ -54,10 +54,8 @@
     "PAN_BEGIN":  "挑战",
     "HALL_SUMMARY":  "挑战记录",
     "HALL_BINDINGS":  "束缚",
-    "HALL_BINDINGS_UNAVAILABLE":  "暂时无法选择束缚，请稍后再试。",
     "HALL_BINDINGS_DESC":  "束缚只在雕像挑战中生效。离开长廊即解除。",
     "PAN_BINDINGS":  "束缚",
-    "HK1_GG_SUMMARY_TITLE":  "忆像长廊",
     "PAN_LOCKED":  "先通过其余四座万神殿，方能解开此门的封印。",
     "PAN_NONE":  "尚未通过",
     "PAN_DONE":  "通过 {0} 次　最快 {1}",
@@ -90,9 +88,5 @@
     "BINDING_OPTION_TOOLS":  "工具",
     "BINDING_OPTION_CREST":  "纹章",
     "BINDING_OPTION_DESC":  "「工具」禁用所有工具。「纹章」封住大部分槽位。下次挑战生效。",
-    "BIND_NONE":  "无",
-    "HK1_DLG_KNIGHT_STATUE_1":  "非虫，非兽，亦非神。",
-    "HK1_DLG_KNIGHT_STATUE_2":  "虚空成形。",
-    "HK1_DLG_KNIGHT_STATUE_3":  "虚空聚焦。",
-    "HK1_DLG_DEFAULT":  "碑文早已磨损，难以辨认。"
+    "BIND_NONE":  "无"
 }

@@ -77,8 +77,6 @@ internal static class BeginSceneTransitionPatch
     private static void Prefix(GameManager __instance, GameManager.SceneLoadInfo info)
     {
         ModeController.Instance?.FilterTransition(__instance, info);
-        // 去前作神居的房间：补上重新打包好的场景位置（改道后、或者前作自己的门发起的）。
-        Hk1Lobby.FillLocation(info);
     }
 }
 
@@ -147,7 +145,6 @@ internal static class FsmAwakePatch
     private static void Postfix(PlayMakerFSM __instance)
     {
         Arena.OnFsmAwake(__instance);
-        Hk1Lobby.OnFsmAwake(__instance);
         PantheonRestBench.Configure(__instance);
     }
 }

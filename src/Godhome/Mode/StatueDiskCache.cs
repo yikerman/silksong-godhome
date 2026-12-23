@@ -27,21 +27,21 @@ internal sealed class StatuePixels
 }
 
 /// <summary>
-/// [Godhome] 石像的磁盘缓存（0.10.8，PR #2）：BepInEx\cache\Godhome\statues\v1\&lt;构建&gt;\dark|light\&lt;键&gt;.rgba。
+/// [Godhome] 石像的磁盘缓存（0.10.8，PR #2）：BepInEx\cache\Godhome\statues\v1\&lt;构建&gt;\light\&lt;键&gt;.rgba。
 /// 只读写这个目录下自己的文件，不碰游戏文件和存档。这里的方法都可以在后台线程调（只处理字节，不碰 Unity 对象）。
 ///
 /// 文件：32 字节 SHA-256（后面全部内容的校验和）+ 宽、高（int）+ 轴心 x、y、每单位像素数（float）+ RGBA 像素。
 /// 写：先写到同目录的临时文件，写完算好校验和，再改名替换，中途断电、被杀不会留下半张图。
-/// 读：长度、尺寸、校验和有一样对不上就当没有，那一张重雕。读写出错只记一次警告（Warn），不影响进手办屋。
+/// 读：长度、尺寸、校验和有一样对不上就当没有，那一张重雕。读写出错只记一次警告（Warn），不影响进入长廊。
 /// </summary>
 internal static class StatueDiskCache
 {
     /// <summary>
     /// 一份缓存的目录。build 是“什么情况下雕出来的像素才一样”（StatueCarver.BeginSession：插件 DLL、游戏构建、色彩空间），
-    /// 取它的摘要当目录名；dark 是哪种石头。文件格式变了改 v1。
+    /// 取它的摘要当目录名。文件格式变了改 v1。
     /// </summary>
-    internal static string DirectoryFor(string root, string build, bool dark) =>
-        Path.Combine(root, "Godhome", "statues", "v1", DigestName(build), dark ? "dark" : "light");
+    internal static string DirectoryFor(string root, string build) =>
+        Path.Combine(root, "Godhome", "statues", "v1", DigestName(build), "light");
 
     private const int DigestSize = 32;
     private const int HeaderSize = DigestSize + 5 * 4;

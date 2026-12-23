@@ -12,8 +12,7 @@ namespace Godhome;
 
 /// <summary>
 /// [Godhome] 在游戏的 Addressables 目录里按名字找一个资源包（不带任何资源文件，只是找到游戏自己的包来借）。
-/// 原来是 SanctumAudio 里找拉杆音效包的 Locate；0.10.8（PR #2）温泉长椅的风灵谣光效、音效（SylphsongEffects）也要找包，
-/// 抽成共用的。找到包以后怎么取里面的东西、什么时候还，由调用方管。
+/// 调用方负责在对应场景卸载时释放借用的资源。
 /// </summary>
 internal static class GameAssetBundle
 {

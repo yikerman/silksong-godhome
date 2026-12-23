@@ -63,13 +63,6 @@ internal static class GodhomeConfig
     internal static ConfigEntry<bool> DebugAutoNewGodhome = null!;
     internal static ConfigEntry<bool> DebugAutoSelfTest = null!;
     internal static ConfigEntry<bool> DebugQuitAfterSelfTest = null!;
-    internal static ConfigEntry<string> DebugHk1Probe = null!;
-    internal static ConfigEntry<string> Hk1GameDir = null!;
-    internal static ConfigEntry<string> DebugHk1ProbeMode = null!;
-    internal static ConfigEntry<string> DebugHk1ProbeFsm = null!;
-    internal static ConfigEntry<bool> Hk1Enabled = null!;
-    internal static ConfigEntry<bool> DebugHk1Tour = null!;
-    internal static ConfigEntry<bool> DebugHk1TourDeaths = null!;
     internal static ConfigEntry<string> DebugPromo = null!;
     internal static ConfigEntry<string> DebugPromoOut = null!;
     internal static ConfigEntry<string> DebugPromoFfmpeg = null!;
@@ -111,14 +104,6 @@ internal static class GodhomeConfig
             ThirdBinding.Value = ThirdBindingMode.Tools;
         }
         ThirdBinding.SettingChanged += (_, _) => PantheonMenu.ThirdBindingChanged();
-        Hk1Enabled = cfg.Bind("Experimental", "Hk1Godhome", true,
-            "本机装了前作（空洞骑士）和 UnitySceneRepacker 插件时，大厅用前作的神居（前厅、手办屋、前厅屋顶），Boss 和万神殿都是本作的。" +
-            "没装、找不到或打包失败时自动退回织忆圣所。改了要重启游戏。\n" +
-            "When Hollow Knight and the UnitySceneRepacker plugin are installed, the lobby is Hollow Knight's Godhome (Atrium, Hall of Gods, Atrium roof) " +
-            "with Silksong's bosses and pantheons. Falls back to the Loom sanctum when they are missing or repacking fails. Restart the game after changing.");
-        Hk1GameDir = cfg.Bind("Experimental", "Hk1GameDir", "",
-            "前作（空洞骑士）的安装目录（里面有 hollow_knight_Data / Hollow Knight_Data 或 macOS 的 hollow_knight.app / Hollow Knight.app）。留空 = 自动找（和丝之歌同一个 steamapps/common，或本机 Steam 库）。\n" +
-            "Hollow Knight install folder (containing hollow_knight_Data / Hollow Knight_Data, or hollow_knight.app / Hollow Knight.app on macOS). Empty = look for it next to Silksong or in local Steam libraries.");
 
         // 以下为内部调试与自动化自检项：在 ConfigurationManager 中默认隐藏，仅需手动改配置文件时使用。
         DebugAudioMenuCheck = BindHidden(cfg, "Debug", "AudioMenuCheck", false,
@@ -140,21 +125,6 @@ internal static class GodhomeConfig
         DebugProbe = BindHidden(cfg, "Debug", "Probe", "",
             "调试用：探针，只记日志。逗号分隔：hud（HUD 的显示状态和谁改的）、audio（每秒的输出音量、场景的音频快照）、arena=场景名前缀（进场后大黄蜂的位置、附近地面、FSM 状态变化）。留空 = 关。改了要重启游戏（运行中改了探针就停下）。\n" +
             "Debug: probes that only log. Comma separated: hud (HUD visibility and who changed it), audio (output level every second, the scene's audio snapshots), arena=<scene prefix> (hero position, nearby ground and FSM state changes after entering). Empty = off. Restart the game after changing it (a change at runtime stops the probe).");
-        DebugHk1Tour = BindHidden(cfg, "Debug", "Hk1Tour", false,
-            "调试用：自动读档进前作的神居后巡视一遍（门、挑战界面、开一次万神殿、手办屋的雕像、拉杆、从雕像开一场、走回前厅和屋顶）并截图。\n" +
-            "Debug: after the auto-load into Hollow Knight's Godhome, tour it (doors, challenge UIs, one pantheon start, the Hall of Gods statues, a lever, a statue fight, walking back to the atrium and roof) taking screenshots.");
-        DebugHk1TourDeaths = BindHidden(cfg, "Debug", "Hk1TourDeaths", false,
-            "调试用：前作巡视只跑战斗中死亡的那几项（各种死法，死后看屏幕有没有一直黑着、人能不能动）。\n" +
-            "Debug: the hk1 tour only runs the death cases (several ways to die; afterwards checks the screen is not left black and the hero can move).");
-        DebugHk1ProbeFsm = BindHidden(cfg, "Debug", "Hk1ProbeFsm", "",
-            "试验用：前作场景里路径匹配这个正则的物体，把它们的 FSM（状态、动作、跳转、变量）整个写出来。留空 = 不写。\n" +
-            "Experiment: dump the FSMs (states, actions, transitions, variables) of objects in the Hollow Knight scenes whose path matches this regex. Empty = off.");
-        DebugHk1ProbeMode = BindHidden(cfg, "Debug", "Hk1ProbeMode", "additive",
-            "试验用：前作场景怎么进。additive = 叠加在大厅上看；native = 走游戏自己的转场真的进去（场景名后可写 @入口门，如 GG_Workshop@left1）；both = 两个都试。\n" +
-            "Experiment: how to enter the Hollow Knight scenes. additive = overlay on the lobby; native = a real scene transition through the game (an entry gate may follow the scene name, e.g. GG_Workshop@left1); both = try both.");
-        DebugHk1Probe = BindHidden(cfg, "Debug", "Hk1Probe", "",
-            "试验用：自动读档进大厅后，把前作（空洞骑士）的这些场景（逗号分隔，如 GG_Workshop,GG_Atrium）用 UnitySceneRepacker 重新打包、叠加加载进来，记下里面有什么、走几个点截图。留空 = 关。需要装 UnitySceneRepacker 插件和前作。\n" +
-            "Experiment: after the auto-load, repack these Hollow Knight scenes (comma separated, e.g. GG_Workshop,GG_Atrium) with UnitySceneRepacker, load them additively, log their contents and take screenshots. Empty = off. Needs the UnitySceneRepacker plugin and Hollow Knight installed.");
         LoomKey = BindHidden(cfg, "General", "LoomKey", new KeyboardShortcut(KeyCode.F6),
             "织忆键：只在调试模式下有用，战斗中按它放弃这一场（0.7.0 起没有名录了：在大厅里走到雕像、万神殿的门前按上）。\n" +
             "Loom key: only used in debug mode, to abandon the current fight (there has been no list since 0.7.0: walk up to a statue or pantheon door in the lobby and press up).");

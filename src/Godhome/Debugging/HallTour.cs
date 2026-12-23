@@ -255,14 +255,13 @@ internal static class HallTour
                 GodhomeSaveData rec = GodhomePlugin.Instance.Records;
                 string? savedBefore = rec.StatueVariant.TryGetValue(lever.Def.Id, out string? sv) ? sv : null;
                 BossDef orig = lever.Current;
-                // 站在拉杆右边（Codex 审查 v0.6.3 低 #4），像从右边敲一样：拉杆往左倒（0001..0006）。倒到最低（约 0.13 秒）截一张。
+                // 低帧率下等一次就可能错过整段摆动，方向在受击当帧核对。
                 yield return Stand(lever.X + SanctumLayout.LeverOffset + 1.6f, lever.Floor, $"lever-before-{lever.Def.Id}");
                 int plays = SanctumAudio.LeverPlays;
                 try
                 {
                     lever.Cycle(save: false, towardRight: false);
                     Check(SanctumAudio.LeverPlays > plays, $"拉杆响了原版音效 / lever played its sound ({SanctumAudio.LeverPlays - plays})");
-                    yield return new WaitForSecondsRealtime(0.13f);
                     string fl = SanctumLayout.LeverFrame(lever);
                     Check(IsLeverFrame(fl, 1, 6), $"拉杆往左倒 / lever falls left: {fl}");
                     yield return Shot($"lever-swing-left-{lever.Def.Id}");
@@ -281,7 +280,6 @@ internal static class HallTour
                     yield return Shot($"lever-after-{lever.Def.Id}");
                     // 另一个方向（从左边敲往右倒，0007..0012）：只播拉杆，不换像。
                     SanctumLayout.PlayLever(lever, towardRight: true);
-                    yield return new WaitForSecondsRealtime(0.13f);
                     string fr = SanctumLayout.LeverFrame(lever);
                     Check(IsLeverFrame(fr, 7, 12), $"拉杆往右倒 / lever falls right: {fr}");
                     yield return Shot($"lever-swing-right-{lever.Def.Id}");
@@ -385,17 +383,17 @@ internal static class HallTour
             // 在当前存档里只预览两块牌子。四锁按一轮再撤回，异常退出也还原。
             var roots = Sanctum.LobbySceneRef.GetRootGameObjects();
             var markers = roots.SelectMany(r => r.GetComponentsInChildren<RespawnMarker>())
-                .Where(m => m.name.StartsWith(Hk1Lobby.DeathReturnPrefix, StringComparison.Ordinal)).ToList();
+                .Where(m => m.name.StartsWith(Sanctum.DeathReturnPrefix, StringComparison.Ordinal)).ToList();
             var spots = Sanctum.Statues.Select(s => s.Def.Id).Concat(Sanctum.Doors.Select(d => ModeController.DoorSpot(d.Def.Id)));
             foreach (string spot in spots)
             {
-                var match = markers.Where(m => m.name == Hk1Lobby.DeathReturnPrefix + spot).ToList();
+                var match = markers.Where(m => m.name == Sanctum.DeathReturnPrefix + spot).ToList();
                 Check(match.Count == 1 && match[0].respawnFacingRight
                     && Sanctum.ReturnGates.TryGetValue(Sanctum.ReturnGateName(spot)!, out var gate)
                     && Vector3.Distance(match[0].transform.position, gate.transform.position) < 0.05f, $"复活点 / death return {spot}");
             }
             var board = roots.SelectMany(r => r.GetComponentsInChildren<SanctumBoard>()).FirstOrDefault();
-            var stand = roots.SelectMany(r => r.GetComponentsInChildren<Hk1BindingStand>()).FirstOrDefault();
+            var stand = roots.SelectMany(r => r.GetComponentsInChildren<BindingStand>()).FirstOrDefault();
             Check(board != null && stand != null, "挑战记录和四锁台 / challenge records and binding stand");
             if (board != null && stand != null && LoomUI.Instance != null)
             {
@@ -514,10 +512,17 @@ internal static class HallTour
             }
             // 取消键：走游戏界面的取消（按钮上的取消触发器）。淡出期间还扣着交互、暂停和操作；淡出完面板关掉、交还操作、界面输入原样还回。
             Check(ChallengeMenu.PressForTest(2, menuId, cancel: true), "按取消键 / pressed cancel");
+            int fadeFrames = 0;
+            bool held = true;
+            until = Time.unscaledTime + 4f;
+            while (ChallengeMenu.Busy && Time.unscaledTime < until)
+            {
+                held &= LoomUI.Instance.ChallengeBusy && Sanctum.InteractionBlocked && PlayerData.instance.disablePause && hero.controlReqlinquished;
+                fadeFrames++;
+                yield return null;
+            }
+            Check(held && !ChallengeMenu.Busy, $"淡出期间保持输入锁 / control held throughout fade ({fadeFrames} frames)");
             yield return null;
-            Check(LoomUI.Instance.ChallengeBusy && ChallengeMenu.Busy && Sanctum.InteractionBlocked && PlayerData.instance.disablePause && hero.controlReqlinquished,
-                $"淡出期间还扣着交互、暂停、操作 / interaction, pause and control held while fading out (busy={LoomUI.Instance.ChallengeBusy})");
-            yield return new WaitForSecondsRealtime(1.2f);
             string bitsAfter = UiBits();
             UnityEngine.EventSystems.EventSystem? esNow = UnityEngine.EventSystems.EventSystem.current;
             Check(!LoomUI.Instance.ChallengeBusy && !ChallengeMenu.Busy && !Sanctum.InteractionBlocked && !hero.controlReqlinquished && bitsAfter == bitsBefore

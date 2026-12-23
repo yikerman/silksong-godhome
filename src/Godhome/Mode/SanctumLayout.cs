@@ -441,10 +441,15 @@ internal static class SanctumLayout
     private static IEnumerator LeverFrames(Statue s, SpriteRenderer lever, bool towardRight)
     {
         int first = towardRight ? 7 : 1;
-        // 倒下快、躺平的两帧停久一点、弹回来慢一点。
-        float[] hold = { 0.04f, 0.05f, 0.09f, 0.08f, 0.06f, 0.05f };
-        for (int i = 0; i < 6; i++)
+        // 按同一个起点采样。每帧单独 WaitForSeconds 会把六次帧取整误差都加到回弹时间里。
+        float started = Time.time;
+        float[] ends = { 0.04f, 0.09f, 0.18f, 0.26f, 0.32f, 0.37f };
+        for (int i = 0; i < ends.Length; i++)
         {
+            if (Time.time - started >= ends[i])
+            {
+                continue;
+            }
             if (lever == null)
             {
                 yield break;
@@ -454,7 +459,10 @@ internal static class SanctumLayout
             {
                 lever.sprite = sp;
             }
-            yield return new WaitForSeconds(hold[i]);
+            while (Time.time - started < ends[i])
+            {
+                yield return null;
+            }
         }
         if (lever != null)
         {

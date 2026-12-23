@@ -24,58 +24,6 @@ internal sealed partial class DebugTools
 {
     private static readonly HashSet<string> SparRangeBosses = new() { "garmond_zaza" };
 
-    // 二殿、五殿：在加蒙德的白幕中踩刺，后面的逐场检查继续核对机枢舞者进场和剩余血量。
-    private IEnumerator SparOutroHit(ModeController mc, int serial)
-    {
-        const string label = "加蒙德白幕踩刺 / spikes during Garmond's outro";
-        yield return WaitFor(() => mc.WonLeaving || mc.State != LoomState.Won || !Allowed(), ModeController.WonTimeout);
-        if (!mc.WonLeaving || !Allowed())
-        {
-            Check(label, false, $"没等到白幕 / missed outro: {mc.State}");
-            yield break;
-        }
-        AllowHeroDamage = true;
-        try
-        {
-            yield return Wait(0.8f);
-            HeroController h = HeroController.SilentInstance;
-            PlayerData pd = PlayerData.instance;
-            if (!Allowed() || !mc.WonLeaving || mc.FightSerial != serial || mc.Run == null || InvincibleActive
-                || h == null || pd == null || pd.health + pd.healthBlue < 2)
-            {
-                Check(label, false, $"无法测试 / cannot test: {mc.State}, invincible={InvincibleActive}");
-                yield break;
-            }
-            int before = pd.health + pd.healthBlue;
-            PantheonRun run = mc.Run;
-            if (h.cState.hazardDeath || h.cState.hazardRespawning || h.DoingHazardRespawn)
-            {
-                // 人自己掉进了真的刺坑，正在走危险复活：要测的情形已经发生了，再补一下也扣不到血。只看连战有没有断，进下一场和血量由后面的检查接着看。
-                Check(label, mc.State == LoomState.Won,
-                    $"已经踩在真刺上 / already hit by real spikes: 血量 / hp {before}, damaged={run.Damaged}, state={mc.State}");
-                yield break;
-            }
-            // 本场开打时已经测过踩刺。单独检查白幕这一下也会取消无伤，不跨帧改动原记录。
-            bool damagedBefore = run.Damaged;
-            try
-            {
-                run.Damaged = false;
-                h.TakeDamage(h.gameObject, CollisionSide.bottom, 1, HazardType.SPIKES);
-                Check(label, mc.State == LoomState.Won && mc.Run == run && run.Damaged && pd.health + pd.healthBlue < before
-                    && (h.cState.hazardDeath || h.cState.hazardRespawning || h.DoingHazardRespawn),
-                    $"血量 / hp {before} → {pd.health + pd.healthBlue}, damaged={run.Damaged}, state={mc.State}");
-            }
-            finally
-            {
-                run.Damaged |= damagedBefore;
-            }
-        }
-        finally
-        {
-            AllowHeroDamage = false;
-        }
-    }
-
     /// <summary>原版取消切磋走的状态（Check Spar Unalert 的 UNALERT → 这几个 → 对话 NPC）。</summary>
     private const string SparCancelStates = "Citadel Unalart Idle|Cit WalkTo|Cit NPC";
 

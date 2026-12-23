@@ -18,8 +18,7 @@ try {
     $built = Join-Path $buildOut 'local-Godhome'
     $dll = Join-Path $built 'Godhome.dll'
     if (-not (Test-Path $dll)) { throw "[Godhome] 没有构建出 $dll" }
-    # 没装前作的玩家没有 UnitySceneRepacker：插件里有类型带着它的类型时，标题菜单会出不来（0.10.9 及以前），这里挡住。
-    "---- 软依赖检查 / soft dependency check"
+    "---- 检查运行依赖 / check runtime dependencies"
     & (Join-Path $PSScriptRoot 'check-soft-deps.ps1') -Dll $dll
     $ver = (Get-Item $dll).VersionInfo.FileVersion -replace '^(\d+\.\d+\.\d+).*$', '$1'
     $commit = (git rev-parse --short HEAD).Trim()
@@ -36,7 +35,6 @@ try {
     # 神居战斗音乐（GodhomeMusic 读 music/godhome.mp3）。
     Copy-Item (Join-Path $built 'music/*.mp3') (Join-Path $plug 'music')
     # 数据表、语言表、音乐和源码里的应该一模一样（构建时复制的就是它们）：两边的文件列表一样、每个文件的 hash 一样
-    # （Codex 审计 0.10.3：以前只核对三个表，漏了 hk1.json，也不管多出来的、少了的）。
     foreach ($pair in @(@('data', 'data', '*.json'), @('languages', 'src/Godhome/languages', '*.json'), @('music', 'src/Godhome/music', '*.mp3'))) {
         $d, $srcDir, $filter = $pair[0], (Join-Path $Godhome.Root $pair[1]), $pair[2]
         $src = @(Get-ChildItem $srcDir -Filter $filter -File | ForEach-Object Name | Sort-Object)

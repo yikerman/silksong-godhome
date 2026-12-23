@@ -20,7 +20,7 @@ internal static class FightAudio
         try
         {
             GameManager gm = GameManager.UnsafeInstance;
-            if (gm == null || !Hk1Audio.Refresh(gm))
+            if (gm == null || !MixerRouting.Refresh(gm))
             {
                 return;
             }
@@ -28,7 +28,7 @@ internal static class FightAudio
             foreach (AudioSource a in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AudioSource>(true)))
             {
                 AudioMixerGroup? from = a.outputAudioMixerGroup;
-                AudioMixerGroup? to = Hk1Audio.SliderFor(from);
+                AudioMixerGroup? to = MixerRouting.SliderFor(from);
                 if (to == null)
                 {
                     continue;

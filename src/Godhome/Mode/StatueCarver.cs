@@ -27,14 +27,6 @@ internal static class StatueCarver
     private const int Pad = 10;
 
     /// <summary>
-    /// 前作神居用的石像：前作手办屋的雕像是深色石料（实测前作雕像贴图的亮度中位数≈0、亮的 5% 在 0.27~0.32），
-    /// 用会受光的材质（Sprites-Diffuse），靠头顶的光柱和两盏点光把迎光的边缘照亮。我们的石像在那里也照这个做，
-    /// 不然浅色石料在同样的灯下一片白、没有体积。织忆圣所（不受光的材质）还是浅色石料。
-    /// 一次进存档里不会变（回标题时缓存清掉）。
-    /// </summary>
-    private static bool Dark => Hk1Lobby.Active;
-
-    /// <summary>
     /// 要雕的一张画：贴图上的一块（按网格三角形取，图集怎么打包、旋转都对）。
     /// 可以是图鉴立绘（Sprite），也可以是 tk2d 动作帧（Tk2dArt）。Pair = 雕成一前一后两尊（“双生”的形态）。
     /// </summary>
@@ -101,16 +93,10 @@ internal static class StatueCarver
     {
         sessOk = sessFailed = sessRounds = sessLoaded = 0;
         sessStart = Time.realtimeSinceStartup;
-        if (cacheDark != Dark)
-        {
-            ReleaseAll();
-        }
-        cacheDark = Dark;
         try
         {
-            // 雕出来的像素取决于：我们的雕刻代码（BuildStamp）、游戏的资源（buildGUID、版本）、色彩空间、哪种石头（cacheDark）。
             diskDirectory = StatueDiskCache.DirectoryFor(BepInEx.Paths.CachePath,
-                GodhomePlugin.Version + "+" + BuildStamp + "/" + Application.buildGUID + "/" + Application.version + "/" + QualitySettings.activeColorSpace, cacheDark);
+                GodhomePlugin.Version + "+" + BuildStamp + "/" + Application.buildGUID + "/" + Application.version + "/" + QualitySettings.activeColorSpace);
         }
         catch (Exception e)
         {
@@ -127,18 +113,13 @@ internal static class StatueCarver
 
     internal static int Count => made.Count;
 
-    /// <summary>缓存里的石像是哪种石头雕的（前作神居的暗石头 / 圣所的浅石头）。</summary>
-    private static bool cacheDark;
-
-    /// <summary>已经雕好的石像（没雕过或没雕成返回 null，不在这里同步雕）。石头换了（前作神居用不了、退回圣所）不算雕好。</summary>
-    internal static Sprite? Get(string? key) => key != null && cacheDark == Dark && cache.TryGetValue(key, out Sprite? s) ? s : null;
+    internal static Sprite? Get(string? key) => key != null && cache.TryGetValue(key, out Sprite? s) ? s : null;
 
     /// <summary>
     /// 从磁盘缓存读回这些键的石像（0.10.8，PR #2：雕一次要几秒，重启游戏以后不用重雕）。读文件、校验在后台线程
     /// （StatueDiskCache.Read，只碰字节），贴图和精灵在主线程建；一批 8 张，一帧里建贴图最多花 4 毫秒。
-    /// 每读回一张调一次 restored（手办屋马上换上）。读不到、校验不过的不算错，调用方接着现雕。
     /// </summary>
-    internal static IEnumerator Restore(string[] keys, Func<bool> alive, Action<string> restored)
+    internal static IEnumerator Restore(string[] keys, Func<bool> alive)
     {
         string? dir = diskDirectory;
         if (keys.Length == 0 || dir == null)
@@ -185,7 +166,6 @@ internal static class StatueCarver
                 }
                 if (Get(pair.Key) != null)
                 {
-                    restored(pair.Key);
                 }
                 if (Time.realtimeSinceStartup - frameStart >= 0.004f)
                 {
@@ -200,7 +180,7 @@ internal static class StatueCarver
     /// 把这些画都雕好（已经雕好的跳过）。同一页贴图只拷一次；每雕几尊让一帧。alive 返回 false 就停。
     /// 只缓存雕成的：没雕成的这次由调用方换下一个候选，下次搭建还会再试（Codex 审查 v0.6.3 #3/#4）。
     /// </summary>
-    internal static IEnumerator CarveAll(IEnumerable<Source> sources, Func<bool> alive, Action<string>? onCarved)
+    internal static IEnumerator CarveAll(IEnumerable<Source> sources, Func<bool> alive)
     {
         float t0 = Time.realtimeSinceStartup;
         var todo = new List<Source>();
@@ -223,7 +203,7 @@ internal static class StatueCarver
         try
         {
             float frameStart = Time.realtimeSinceStartup;
-            float frameBudget = onCarved != null ? 0.004f : 0.012f;
+            const float frameBudget = 0.012f;
             foreach (Source src in todo)
             {
                 // 慢盘上让协程等上一张写完；主线程继续跑，后台最多持有一张待写的像素。
@@ -267,7 +247,6 @@ internal static class StatueCarver
                 if (carved != null)
                 {
                     cache[src.Key] = carved;
-                    onCarved?.Invoke(src.Key);
                     ok++;
                 }
                 else
@@ -383,7 +362,7 @@ internal static class StatueCarver
         var a = new float[w * h];
         Rasterize(verts, uvs, tris, b.min, ppu, texW, texH, rx, ry, rw, rh, px, w, h, r, g, bl, a, src.Premultiplied);
 
-        Color32[] full = Dark ? DarkStone(r, g, bl, a, w, h, src.Name.GetHashCode()) : Stone(r, g, bl, a, w, h, src.Name.GetHashCode());
+        Color32[] full = Stone(r, g, bl, a, w, h, src.Name.GetHashCode());
         if (src.Pair)
         {
             // 双生：同一尊再雕一个镜像的放在右后方（暗一些），前面那尊位置不变（轴心不用改）。
@@ -666,95 +645,6 @@ internal static class StatueCarver
                 float alpha = Smooth(0.1f, 0.55f, a[i]);
                 // 中性偏冷的灰石（圣所的光是暖的，暖色石料在里面会变成奶黄色）。
                 outPx[i] = new Color32((byte)(v * 0.88f * 255f), (byte)(v * 0.88f * 255f), (byte)(v * 0.9f * 255f), (byte)(alpha * 255f));
-            }
-        }
-        return outPx;
-    }
-
-    /// <summary>
-    /// 前作手办屋的深色石像（看前作原图和实机截图）：身体几乎是黑的，原画的轮廓线全黑；
-    /// 迎着头顶光的面、上沿的外缘、刻痕的迎光一侧是浅灰的细亮边，亮处带点石头颗粒；整体上亮下暗，略偏暖。
-    /// 亮度范围对着前作原图量的：中位数很低，最亮的一小部分到 0.3 左右，交给场景里的光去照亮。
-    /// </summary>
-    private static Color32[] DarkStone(float[] r, float[] g, float[] b, float[] a, int w, int h, int seed)
-    {
-        int n = w * h;
-        float s = Mathf.Max(w, h) / 512f;
-        var lum = new float[n];
-        var line = new float[n];
-        var lumA = new float[n];
-        var solid = new List<float>();
-        for (int i = 0; i < n; i++)
-        {
-            lum[i] = 0.30f * r[i] + 0.59f * g[i] + 0.11f * b[i];
-            line[i] = (1f - Smooth(0.06f, 0.30f, lum[i])) * Smooth(0.3f, 0.9f, a[i]);
-            lumA[i] = lum[i] * a[i];
-            if (a[i] > 0.5f)
-            {
-                solid.Add(lum[i]);
-            }
-        }
-        // 原画自己的明暗（白面具、亮色甲壳）按这尊的范围归一，只留一点点在石料里，认得出是谁。
-        float lo = 0f, hi = 1f;
-        if (solid.Count > 16)
-        {
-            solid.Sort();
-            lo = solid[(int)(solid.Count * 0.05f)];
-            hi = Mathf.Max(lo + 0.05f, solid[(int)(solid.Count * 0.95f)]);
-        }
-        float[] lineBlur = Blur(line, w, h, 3f * s);
-        float[] aBig = Blur(a, w, h, 14f * s);
-        float[] aMid = Blur(a, w, h, 4f * s);
-        float[] aRim = Blur(a, w, h, 1.5f * s);
-        float[] lumBlur = Blur(lumA, w, h, 2f * s);
-        var height = new float[n];
-        var groove = new float[n];
-        for (int i = 0; i < n; i++)
-        {
-            float area = Smooth(0.55f, 0.9f, lineBlur[i]);
-            groove[i] = line[i] * (1f - 0.75f * area);
-            height[i] = aBig[i] + aMid[i] * 0.5f + lumBlur[i] * 0.35f - groove[i] * 0.35f;
-        }
-        // 光从头顶来（光柱），略偏左、朝前（贴图 y 向上）。
-        const float lx = -0.25f, ly = 0.85f, lz = 0.45f;
-        float ln = Mathf.Sqrt(lx * lx + ly * ly + lz * lz);
-        const float k = 9f;
-        var rng = new System.Random(seed);
-        float[] grain = Noise(w, h, rng);
-        var outPx = new Color32[n];
-        for (int y = 0; y < h; y++)
-        {
-            float up = Mathf.Lerp(0.7f, 1.12f, y / (float)Mathf.Max(1, h - 1));
-            for (int x = 0; x < w; x++)
-            {
-                int i = y * w + x;
-                if (a[i] <= 0.002f)
-                {
-                    outPx[i] = new Color32(0, 0, 0, 0);
-                    continue;
-                }
-                float gx = (height[y * w + Mathf.Min(x + 1, w - 1)] - height[y * w + Mathf.Max(x - 1, 0)]) * 0.5f;
-                float gy = (height[Mathf.Min(y + 1, h - 1) * w + x] - height[Mathf.Max(y - 1, 0) * w + x]) * 0.5f;
-                float nx = -gx * k, ny = -gy * k, nz = 1f;
-                float nl = Mathf.Sqrt(nx * nx + ny * ny + nz * nz);
-                float diff = Mathf.Clamp01((nx * lx + ny * ly + nz * lz) / (nl * ln));
-                float egx = (aRim[y * w + Mathf.Min(x + 1, w - 1)] - aRim[y * w + Mathf.Max(x - 1, 0)]) * 0.5f;
-                float egy = (aRim[Mathf.Min(y + 1, h - 1) * w + x] - aRim[Mathf.Max(y - 1, 0) * w + x]) * 0.5f;
-                // 上沿迎光的外缘一道亮边；别的外缘一道弱一些的边（前作雕像的轮廓都有一圈浅色描边）。
-                float rimUp = Mathf.Clamp01((-egx * lx - egy * ly) * 6f) * a[i];
-                float edge = Mathf.Clamp01(Mathf.Sqrt(egx * egx + egy * egy) * 4f) * a[i];
-                float own = Mathf.Clamp01((lum[i] - lo) / (hi - lo));
-                // 系数按前作原图量的调过（2026-11-24 第二版）：前作中位数 0.00~0.01、亮的 20% 在 0.08~0.13 以上、
-                // 亮的 5% 在 0.23~0.32 以上；第一版身体偏亮（0.03~0.05）、亮边偏弱（5% 只到 0.10~0.14）。
-                float lit = Mathf.Pow(diff, 4f);
-                float tex = 0.8f + 0.4f * grain[i];
-                float v = 0.004f + 0.02f * own
-                    + (0.3f * lit * (0.6f + 0.4f * own) + 0.45f * rimUp + 0.18f * edge) * tex;
-                v *= up;
-                v *= 1f - 0.85f * groove[i];
-                v = Mathf.Clamp(v, 0f, 0.5f);
-                float alpha = Smooth(0.1f, 0.55f, a[i]);
-                outPx[i] = new Color32((byte)(v * 255f), (byte)(v * 0.93f * 255f), (byte)(v * 0.87f * 255f), (byte)(alpha * 255f));
             }
         }
         return outPx;

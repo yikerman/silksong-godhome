@@ -159,7 +159,7 @@ internal sealed class HeroRecovery
             Clear();
             return;
         }
-        if (!SafeLiveHero(gm) || UiOwnsHero() || Sanctum.Busy || Hk1Lobby.InteractionBlocked)
+        if (!SafeLiveHero(gm) || UiOwnsHero() || Sanctum.InteractionBlocked)
         {
             return;
         }

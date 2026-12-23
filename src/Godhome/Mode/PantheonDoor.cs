@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Godhome;
 
 /// <summary>
-/// [Godhome] 万神殿前厅里的一扇门（照前作神居 GG_Atrium 的 BossSequenceDoor）：门上挂着万神殿的徽记，
+/// 万神殿门上的徽记标识对应的连战。
 /// 两侧四个束缚标记（完成过哪种束缚就亮哪个），徽记上方一枚纹章（完成过才有：全束缚金色，无伤身后一圈光）。
 /// 要先完成别的万神殿的门（第五扇）被骨笼封着，没有交互。
 /// </summary>

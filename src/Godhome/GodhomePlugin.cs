@@ -20,8 +20,6 @@ namespace Godhome;
 [BepInAutoPlugin(id: "local.silksong.godhome")]
 [BepInDependency("org.silksong-modding.datamanager")]
 [BepInDependency("org.silksong-modding.i18n")]
-// 试验：读前作场景用（没装也能正常加载）。
-[BepInDependency(Hk1Probe.RepackerId, BepInDependency.DependencyFlags.SoftDependency)]
 public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveData>
 {
     internal static GodhomePlugin Instance { get; private set; } = null!;
@@ -133,15 +131,11 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
         Log.LogInfo($"[Godhome] 构建 / build {build ?? Version} ({configuration}), 游戏 / game {UnityEngine.Application.version}");
         GodhomeConfig.Bind(Config);
         CheckTypesLoad();
-        // 试验：前作场景的脚本改绑要在第一次打包前登记（UnitySceneRepacker 的要求）。
-        Hk1Gate.EarlyInit();
         BossCatalog.Load(Path.Combine(PluginDir, "data", "bosses.json"));
         StatueCatalog.Load(Path.Combine(PluginDir, "data", "bosses.json"));
         // 万神殿表按 id 找 Boss：要在 Boss 表之后读。
         PantheonCatalog.Load(Path.Combine(PluginDir, "data", "pantheons.json"));
         GodhomeSave.LoadKit(Path.Combine(PluginDir, "data", "kit.json"));
-        // 前作神居：雕像怎么合并、特殊雕像、五扇门接哪个万神殿（要在雕像表、万神殿表之后读）。
-        Hk1Hall.Load(Path.Combine(PluginDir, "data", "hk1.json"));
         PatchAll();
         // 神居战斗音乐（music/godhome.mp3）：设置开着就先读进来。
         GodhomeMusic.Install(this);
@@ -185,11 +179,7 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
         AudioMenuCheck.Install(gameObject);
     }
 
-    /// <summary>
-    /// 插件里的类型要在没装 UnitySceneRepacker（软依赖）时也全部加载得了：游戏自己会扫描所有程序集的全部类型（菜单样式、Json 转换器），
-    /// 有一个加载不了，游戏的管理器就初始化失败，标题菜单出不来（0.10.9 及以前没装前作的玩家都会碰上）。
-    /// 这里先扫一遍，加载不了就在日志里写清楚是哪个类型，方便从玩家的日志里查。
-    /// </summary>
+    /// <summary>游戏加载菜单前会扫描插件类型，提前报告缺失的程序集。</summary>
     private static void CheckTypesLoad()
     {
         try
@@ -214,7 +204,7 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
     /// 游戏更新后这些目标变了也不会连累别的补丁。</summary>
     private static readonly HashSet<string> DebugOnlyPatches = new(StringComparer.Ordinal)
     {
-        nameof(PuppetPatch), nameof(PromoAspectPatch), nameof(FadeSceneInTrace), nameof(ArrivalDamagePatch), nameof(TopGateTrace),
+        nameof(PuppetPatch), nameof(PromoAspectPatch), nameof(FadeSceneInTrace), nameof(ArrivalDamagePatch),
         nameof(ScreenFaderTrace), nameof(ScreenFaderActionTrace),
         nameof(HazardRespawnTrace), nameof(TakeDamageTrace), nameof(SceneTransitionTrace),
     };
