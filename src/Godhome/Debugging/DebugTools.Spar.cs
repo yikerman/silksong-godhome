@@ -174,7 +174,7 @@ internal sealed partial class DebugTools
 
             // 2. 掉进刺坑（玩家报的那种）。
             Restart();
-            if (!FindSpikeDrop(rb, home, out Vector2 drop, out string spike))
+            if (!FindSpikeDrop(rb, home, hero, out Vector2 drop, out string spike))
             {
                 Check(Spikes, false, $"范围里找不到能掉进去的刺坑 / no spike pit to drop into inside the range; {rangeText}");
                 yield break;
@@ -275,10 +275,12 @@ internal sealed partial class DebugTools
         return false;
     }
 
-    /// <summary>范围里离人最近的刺坑：从人头顶往左右轮流每 0.5 格往下打一条线，先碰到尖刺（不是先落到地上）的那一列。返回掉下去的起点。</summary>
-    private static bool FindSpikeDrop(Bounds rb, Vector3 home, out Vector2 drop, out string spike)
+    private static bool FindSpikeDrop(Bounds rb, Vector3 home, HeroController hero, out Vector2 drop, out string spike)
     {
         const int terrain = 1 << 8;
+        Bounds body = hero.GetComponent<Collider2D>().bounds;
+        Vector2 offset = body.center - hero.transform.position;
+        float halfWidth = body.extents.x + Physics2D.defaultContactOffset;
         for (int k = 0; k <= 80; k++)
         {
             foreach (int side in k == 0 ? new[] { 1 } : new[] { 1, -1 })
@@ -303,6 +305,14 @@ internal sealed partial class DebugTools
                     if (c.isTrigger && c.GetComponent<DamageHero>() is DamageHero d && d.enabled
                         && d.hazardType is HazardType.SPIKES or HazardType.COAL_SPIKES)
                     {
+                        // 中心射线能穿过的缝隙，角色的脚仍可能搭在平台边缘。
+                        Vector2 center = top + offset;
+                        var low = new Vector2(center.x - halfWidth, h.point.y);
+                        var high = new Vector2(center.x + halfWidth, center.y + body.extents.y);
+                        if (Physics2D.OverlapAreaAll(low, high, terrain).Any(col => !col.isTrigger))
+                        {
+                            break;
+                        }
                         drop = top;
                         spike = SceneTools.PathOf(c.transform);
                         return true;

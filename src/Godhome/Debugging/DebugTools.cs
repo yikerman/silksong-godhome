@@ -968,10 +968,11 @@ internal sealed partial class DebugTools : MonoBehaviour
         {
             yield break;
         }
-        // TryReplenishTools（原版长椅）跳过一换一的工具（念珠炮）；药液类另有储备，不拿来测。
-        ToolItem? tool = ToolItemManager.GetEquippedToolsForCrest(pd.CurrentCrestID)?
-            .FirstOrDefault(t => t != null && t.IsUnlocked && t.IsAutoReplenished() && t.ReplenishUsage != ToolItem.ReplenishUsages.OneForOne
-                && t is not ToolItemStatesLiquid && ToolItemManager.GetToolStorageAmount(t) > 0);
+        // 圣所长椅也补未装备的工具。当前纹章可以没有投掷工具，不为自检改动配装。
+        ToolItem? tool = ToolItemManager.GetUnlockedTools()
+            .Where(t => t != null && t.IsAutoReplenished() && t.ReplenishUsage != ToolItem.ReplenishUsages.OneForOne
+                && t is not ToolItemStatesLiquid && ToolItemManager.GetToolStorageAmount(t) > 0)
+            .OrderByDescending(t => t.IsEquipped).FirstOrDefault();
         int cap = tool != null ? ToolItemManager.GetToolStorageAmount(tool) : 0;
         int Left() => tool != null ? pd.GetToolData(tool.name).AmountLeft : -1;
         pd.ShellShards = 17;
