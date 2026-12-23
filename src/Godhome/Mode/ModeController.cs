@@ -62,6 +62,11 @@ internal sealed class ModeController : MonoBehaviour
     /// <summary>这一场的难度：0 素织（原版）、1 重织（受到的伤害翻倍）、2 断丝（挨一下就断）。</summary>
     internal int CurrentTier { get; private set; }
 
+    // 同一尊雕像可切换多位对手。只有实际接受的挑战会改变下次的预选项。
+    private BossDef? lastStatueBoss;
+
+    internal int InitialTier(BossDef boss) => lastStatueBoss == boss ? CurrentTier : 0;
+
     /// <summary>本次进手办屋选中的束缚。只在雕像开战时套用，回馆保留，离馆或退出存档时清空。</summary>
     internal Binding WorkshopBindings { get; set; }
 
@@ -922,6 +927,7 @@ internal sealed class ModeController : MonoBehaviour
             }
         }
         WorkshopBindings = Binding.None;
+        lastStatueBoss = null;
         Step("hero recovery", heroRecovery.Clear);
         Step("bindings", () => Bindings.Clear("mode reset / 模式重置"));
         Step("snapshot", SaveGuard.Clear);
@@ -1396,6 +1402,7 @@ internal sealed class ModeController : MonoBehaviour
             ShowNotice(L.Get("ERR_FIGHT"), 5f);
             return;
         }
+        lastStatueBoss = statue == null ? null : b;
         CurrentTier = Mathf.Clamp(tier, 0, 2);
         returnStatue = statue;
         if (WorkshopBindings != Binding.None && statue != null && GodhomeSave.IsGodhome(GameManager.instance)
@@ -1525,6 +1532,7 @@ internal sealed class ModeController : MonoBehaviour
             ShowNotice(L.Get("ERR_FIGHT"), 5f);
             return;
         }
+        lastStatueBoss = null;
         CurrentTier = 0;
         returnStatue = DoorSpot(p.Id);
         Run = new PantheonRun(p, bindings & Binding.All);

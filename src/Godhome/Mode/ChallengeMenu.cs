@@ -158,7 +158,8 @@ internal static class ChallengeMenu
     /// 打开面板，返回这次打开的编号（大于 0）。搭不出来、游戏的界面输入不全、上一次还没关完都返回 0，调用方退回别的做法。
     /// runner 跑淡入淡出的协程。
     /// </summary>
-    internal static int Show(MonoBehaviour runner, BossDef boss, bool black, string[] records, Action<int> choose, Action cancel)
+    internal static int Show(MonoBehaviour runner, BossDef boss, bool black, string[] records, int initialTier,
+        Action<int> choose, Action cancel)
     {
         if (phase != Phase.Closed)
         {
@@ -186,7 +187,8 @@ internal static class ChallengeMenu
             phase = Phase.Opening;
             session++;
             host = runner;
-            lastSel = tiers[0];
+            lastSel = tiers[initialTier];
+            screen.defaultHighlight = lastSel;
             onChoose = choose;
             onCancel = cancel;
             title!.text = boss.DisplayName;
@@ -710,7 +712,6 @@ internal static class ChallengeMenu
             Link(found[1]!, found[0]!, found[2]!);
             Link(found[2]!, found[1]!, bb);
             Link(bb, found[2]!, found[0]!);
-            ms.defaultHighlight = found[0];
             ms.backButton = bb;
             recordHint = MenuClone.CloneText(descs[0] ?? tt, go.transform, "Tier Record", new Vector2(0f, -440f),
                 new Vector2(1600f, 70f), 35, TextAnchor.MiddleCenter);

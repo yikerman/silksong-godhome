@@ -320,12 +320,12 @@ internal sealed class LoomUI : MonoBehaviour
         challengeFrame = Time.frameCount;
         challengeHero = HeroController.instance;
         challengeControl = HeroController.ControlVersion;
-        tierSel = 0;
+        tierSel = ModeController.Instance!.InitialTier(s.Current);
         pendingStart = false;
         challengePausePrev = challengePd.disablePause;
         challengePd.disablePause = true;
         tierRecords = TierRecordHint.Read(s.Current);
-        nativeSession = ChallengeMenu.Show(this, s.Current, s.CurrentIsBlack, tierRecords, t =>
+        nativeSession = ChallengeMenu.Show(this, s.Current, s.CurrentIsBlack, tierRecords, tierSel, t =>
         {
             tierSel = t;
             CloseChallenge(true);

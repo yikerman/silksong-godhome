@@ -616,6 +616,22 @@ internal static class HallTour
             Check(mc.State == LoomState.Lobby && !BossSceneController.IsBossScene && again != null && gotGate == wantGate && Mathf.Abs(off + 2f) < 1.5f && !PlayerData.instance.atBench,
                 $"回来 / back: state={mc.State} IsBossScene={BossSceneController.IsBossScene} 进门 / entry gate {gotGate}（预期 / expected {wantGate}） 离雕像 / from statue {off:+0.0;-0.0} atBench={PlayerData.instance.atBench} 血 / health {PlayerData.instance.health}/{PlayerData.instance.maxHealth}");
             yield return Shot("back-at-statue");
+            if (!Same() || mc.State != LoomState.Lobby || again == null || again.Interact == null
+                || again.Current != fightBoss || Sanctum.InteractionBlocked)
+            {
+                Check(false, "未能重新打开同一场挑战 / cannot revisit the same fight");
+                yield break;
+            }
+            Puppet.GamepadInUse = true;
+            again.Interact.Interact();
+            yield return new WaitForSecondsRealtime(0.8f);
+            if (!Same() || LoomUI.Instance?.Challenge != again)
+            {
+                Check(false, "未能重新打开同一场挑战 / failed to reopen the challenge");
+                yield break;
+            }
+            Check(ChallengeMenu.Selected == 1, $"再次挑战预选重织 / previous tier selected: {ChallengeMenu.Selected}");
+            LoomUI.Instance.CloseChallenge(false);
             completed = true;
         }
         finally

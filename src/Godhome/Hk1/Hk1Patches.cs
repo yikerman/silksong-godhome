@@ -407,6 +407,15 @@ internal static class StatueChallengeSetupPatch
 {
     private static bool logged;
 
+    // Setup 在返回前就启动 SetFirstSelected，首帧读取的是全局上一次选中的按钮。
+    private static void Prefix(BossChallengeUI __instance, BossStatue bossStatue)
+    {
+        if (Hk1Hall.SlotOf(bossStatue) is { } slot && ModeController.Instance is { } mode)
+        {
+            __instance.RecordLastSelected(mode.InitialTier(slot.Shown));
+        }
+    }
+
     private static void Postfix(BossChallengeUI __instance, BossStatue bossStatue)
     {
         Hk1Hall.Slot? s = Hk1Hall.SlotOf(bossStatue);
