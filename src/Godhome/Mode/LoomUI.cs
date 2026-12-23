@@ -256,15 +256,15 @@ internal sealed class LoomUI : MonoBehaviour
         if (stand != null && Hk1Lobby.Active)
         {
             nativeSession = 0;
-            workshopMenu = new Hk1WorkshopMenu(selected, OnWorkshopBindingsChanged, OnWorkshopHidden);
+            workshopMenu = new Hk1WorkshopMenu(selected, OnBindingsChanged, OnWorkshopHidden);
             nativeOpen = true;
             return;
         }
         PantheonRecord? pr = null;
         if (challengePantheon != null)
             GodhomePlugin.Instance.Records.Pantheons.TryGetValue(challengePantheon.Id, out pr);
-        nativeSession = PantheonMenu.Show(this, challengePantheon, pr, b => ChooseBindings(b, true), () => CloseChallenge(false),
-            selected, stand != null ? OnWorkshopBindingsChanged : null);
+        nativeSession = PantheonMenu.Show(this, challengePantheon, pr, () => CloseChallenge(true), () => CloseChallenge(false),
+            selected, OnBindingsChanged);
         nativeOpen = nativeSession > 0;
         if (!nativeOpen)
         {
@@ -280,12 +280,13 @@ internal sealed class LoomUI : MonoBehaviour
         FinishChallenge();
     }
 
-    private void OnWorkshopBindingsChanged(Binding selected)
+    private void OnBindingsChanged(Binding selected)
     {
+        // 原生面板中途关闭时，简易面板接着用同一份选择。
+        bindSel = selected;
         if (challengeOpen && bindingStand != null && ModeController.Instance is { State: LoomState.Lobby } mc
             && GameManager.instance.GetSceneNameString() == (Hk1Lobby.Active ? Hk1Lobby.Workshop : Lobby.SanctumScene))
         {
-            bindSel = selected;
             mc.WorkshopBindings = selected;
             bindingStand.Refresh(selected);
         }
@@ -640,9 +641,7 @@ internal sealed class LoomUI : MonoBehaviour
         panRow = row;
         if (row < 4)
         {
-            bindSel ^= PantheonMenu.Order[row];
-            if (bindingStand != null)
-                OnWorkshopBindingsChanged(bindSel);
+            OnBindingsChanged(bindSel ^ PantheonMenu.Order[row]);
             return;
         }
         CloseChallenge(true);

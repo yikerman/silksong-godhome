@@ -95,7 +95,7 @@ internal static class PantheonMenu
     private static bool allBefore;
     private static PantheonDef? def;
     private static PantheonRecord? record;
-    private static Action<Binding>? onBegin;
+    private static Action? onBegin;
     private static Action? onCancel;
     private static Action<Binding>? onChanged;
     private static bool reduced;
@@ -141,8 +141,8 @@ internal static class PantheonMenu
     }
 
     /// <summary>打开面板，返回这次打开的编号（大于 0），失败返回 0（调用方退回简易面板）。</summary>
-    internal static int Show(MonoBehaviour runner, PantheonDef? p, PantheonRecord? rec, Action<Binding> beginCb, Action cancelCb,
-        Binding initial = Binding.None, Action<Binding>? changed = null)
+    internal static int Show(MonoBehaviour runner, PantheonDef? p, PantheonRecord? rec, Action beginCb, Action cancelCb,
+        Binding initial, Action<Binding> changed)
     {
         if (clone.Busy)
         {
@@ -362,8 +362,7 @@ internal static class PantheonMenu
         {
             return;
         }
-        Action<Binding>? cb = onBegin;
-        cb?.Invoke(chosen);
+        onBegin?.Invoke();
     }
 
     private static void Cancel()
