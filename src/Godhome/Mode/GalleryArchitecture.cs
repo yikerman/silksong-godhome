@@ -22,7 +22,8 @@ internal static class GalleryArchitecture
     internal static void Build(Transform art, float f)
     {
         Transform room = Group(art, "Hall");
-        LoomDetail.Sides(room, Sanctum.HallLeft, Sanctum.HallRight, f, f + 2f * Sanctum.UpperRise);
+        LoomDetail.Sides(room, Sanctum.HallLeft, Sanctum.HallRight, f, f + Sanctum.UpperRise + Sanctum.UpperHallHeight);
+        LoomDetail.SlabShadow(room, Sanctum.HallLeft, Sanctum.HallRight, f + Sanctum.UpperRise);
         int lower = Sanctum.LowerCount;
         Floor(room, f, 0, lower, false);
         Floor(room, f + Sanctum.UpperRise, lower, StatueCatalog.All.Count, true);
@@ -33,7 +34,8 @@ internal static class GalleryArchitecture
         float left = Sanctum.HallLeft, right = Sanctum.HallRight;
         float west = left + Sanctum.LiftOffset, east = right - Sanctum.LiftOffset;
         float board = left + Sanctum.BoardOffset, locks = left + Sanctum.BindingOffset;
-        Gallery(room, left, right, f, upper ? new Color(0.39f, 0.45f, 0.69f) : new Color(0.25f, 0.47f, 0.54f));
+        float roof = f + (upper ? Sanctum.UpperHallHeight : Sanctum.UnderSlab);
+        Gallery(room, left, right, f, roof, upper ? new Color(0.39f, 0.45f, 0.69f) : new Color(0.25f, 0.47f, 0.54f));
         Glow(room, west, f + 4.3f, 6.3f, 17f, 14f, upper ? Pearl : Jade);
         Glow(room, east, f + 5.2f, 6.3f, 15f, 18f, Silk(0.21f));
         Pier(room, (west + board) * 0.5f, f, false);
@@ -61,7 +63,7 @@ internal static class GalleryArchitecture
             {
                 Divider(room, f, Site(i - 1), Site(i), upper);
             }
-            Alcove(room, f, bay, id, upper);
+            Alcove(room, f, roof, bay, id, upper);
             i = last;
         }
     }
@@ -132,7 +134,7 @@ internal static class GalleryArchitecture
             RibDepth + 0.01f, width, upper ? 6.4f : 5.5f, StoneDim);
     }
 
-    private static void Alcove(Transform room, float f, Opening bay, string id, bool upper)
+    private static void Alcove(Transform room, float f, float roof, Opening bay, string id, bool upper)
     {
         float x = bay.X, w = bay.Width;
         bool lit = id is "bell_beast" or "fourth_chorus" or "sister_splinter" or "great_conchflies"
@@ -164,7 +166,6 @@ internal static class GalleryArchitecture
         var trim = upper ? new Color(0.38f, 0.45f, 0.61f) : new Color(0.32f, 0.39f, 0.51f);
         Vault.Rib(frame, x, f + bay.Tip, f + bay.Spring, f + bay.Apex, RibDepth, w,
             bay.Thickness, trim, upper ? 0.42f : 0.56f);
-        float roof = f + Sanctum.UpperRise - (upper ? 0f : Sanctum.SlabThick);
         float apex = f + bay.Apex;
         if (upper && w > 10f)
         {

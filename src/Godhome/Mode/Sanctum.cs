@@ -24,10 +24,11 @@ internal static class Sanctum
     private const string RootName = "Godhome Sanctum";
 
     // ── 布局 ──
-    // 锁区外缘是镜头能看见的边沿，墙体占去左右各两格，碰撞面与墙内侧重合。
-    private const float HubWall = 2f;
-    internal const float HubLeft = HubWall;
-    internal const float HubRight = 64f - HubWall;
+    // 各间在碰撞面外都给镜头留两格，贴墙抬头时角色的角也不会被画面裁掉。
+    private const float WallMargin = 2f;
+    private const float CameraInset = 14.6f - WallMargin;
+    internal const float HubLeft = WallMargin;
+    internal const float HubRight = 64f - WallMargin;
     internal const float HubHeight = 13f;
     internal const float HubGateX = 56f;
     internal const float AltarX = 31f;
@@ -35,6 +36,9 @@ internal static class Sanctum
     internal static int LowerCount => (StatueCatalog.All.Count + 1) / 2;
     internal const float UpperRise = 15f;
     internal const float SlabThick = 1.5f;
+    internal const float UnderSlab = UpperRise - SlabThick;
+    internal const float UpperHallHeight = 15f;
+    internal const float AtriumTopHeight = 16f;
     internal const float CamAbove = 5.8f;
     internal const float HallGateOffset = 5.75f;
     internal const float BoardOffset = 20.5f;
@@ -122,7 +126,7 @@ internal static class Sanctum
     internal static readonly List<CameraLockArea> CameraAreas = new();
 
     /// <summary>镜头边界放宽到最右边的前厅、最高的前厅上层。</summary>
-    internal static float WantXLimit => AtriumRight - 14.6f;
+    internal static float WantXLimit => AtriumRight - CameraInset;
     internal static float WantYLimit => Mathf.Max(UpperY, AtriumTopFloor) + CamAbove + 0.5f;
 
     // ───────────────────────────── 场景加载时：藏原图、搭地形 ─────────────────────────────
@@ -603,7 +607,7 @@ internal static class Sanctum
         Solid(t, "Hall Wall L", l - 12f, f, l, u + 24f, fill);
         Solid(t, "Hall Wall R", r, f, r + 12f, u + 24f, fill);
         Solid(t, "Hall Slab", l, u - SlabThick, r, u, fill);
-        Solid(t, "Hall Ceiling", l - 12f, u + 15f, r + 12f, u + 26f, fill);
+        Solid(t, "Hall Ceiling", l - 12f, u + UpperHallHeight, r + 12f, u + 26f, fill);
         // 万神殿前厅：三层，楼板铺满（层与层之间只走丝线升降）。
         float al = AtriumLeft, ar = AtriumRight, top = AtriumTopFloor;
         Solid(t, "Atrium Floor", al - 12f, f - 14f, ar + 12f, f, fill);
@@ -611,7 +615,7 @@ internal static class Sanctum
         Solid(t, "Atrium Wall R", ar, f, ar + 12f, top + 26f, fill);
         Solid(t, "Atrium Slab 1", al, f + AtriumRise - SlabThick, ar, f + AtriumRise, fill);
         Solid(t, "Atrium Slab 2", al, top - SlabThick, ar, top, fill);
-        Solid(t, "Atrium Ceiling", al - 12f, top + 16f, ar + 12f, top + 28f, fill);
+        Solid(t, "Atrium Ceiling", al - 12f, top + AtriumTopHeight, ar + 12f, top + 28f, fill);
     }
 
     /// <summary>实心地形：地形层上的盒子碰撞体，加一块纯色底（暗色的“实体”，上面再盖美术）。</summary>
@@ -638,7 +642,7 @@ internal static class Sanctum
     {
         float f = FloorY;
         // 一层一个镜头。相邻区域在实心楼板内部交界，跳到天花板也不会触发楼上的锁定区。
-        LockFloor("Hub", HubLeft - HubWall, HubRight + HubWall, f, HubHeight + SlabThick);
+        LockFloor("Hub", HubLeft, HubRight, f, HubHeight + SlabThick);
         LockFloor("Hall", HallLeft, HallRight, f, UpperRise);
         LockFloor("Upper Hall", HallLeft, HallRight, UpperY, 16f);
         LockFloor("Atrium", AtriumLeft, AtriumRight, f, AtriumRise);
@@ -656,11 +660,11 @@ internal static class Sanctum
         go.transform.position = new Vector3((x0 + x1) / 2f, (y0 + y1) / 2f, 0f);
         BoxCollider2D box = go.AddComponent<BoxCollider2D>();
         box.isTrigger = true;
-        box.size = new Vector2(x1 - x0, y1 - y0);
+        box.size = new Vector2(x1 - x0 + 2f * WallMargin, y1 - y0);
         CameraLockArea la = go.AddComponent<CameraLockArea>();
         la.positionSpace = Space.World;
-        la.cameraXMin = x0 + 14.6f;
-        la.cameraXMax = x1 - 14.6f;
+        la.cameraXMin = x0 + CameraInset;
+        la.cameraXMax = x1 - CameraInset;
         la.cameraYMin = la.cameraYMax = la.lookYMin = la.lookYMax = floor + CamAbove;
         CameraAreas.Add(la);
         go.SetActive(true);

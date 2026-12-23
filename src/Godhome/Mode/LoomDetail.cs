@@ -7,6 +7,23 @@ internal sealed class LoomDetail : MonoBehaviour
 {
     private Mesh mesh = null!;
 
+    // 从下层抬头能看到楼板以上两格。板底放在近景，投影随观察方向移开上层的门槛。
+    // 升降中的丝束用更高的 sorting order，始终画在板底前面。
+    internal static void SlabShadow(Transform room, float left, float right, float landing)
+    {
+        var ink = new Color(0.009f, 0.011f, 0.023f);
+        var slab = new Strip(1, 5);
+        foreach (float x in new[] { left, right })
+        {
+            slab.Vertex(new Vector2(x, -3.05f), ink, 1f, 0f);
+            slab.Vertex(new Vector2(x, -2.76f), ink, 1f, 0.76f);
+            slab.Vertex(new Vector2(x, -2.5f), ink, 1f);
+            slab.Vertex(new Vector2(x, -0.37f), ink, 1f);
+            slab.Vertex(new Vector2(x, 0f), ink, 1f, 0f);
+        }
+        slab.Draw("Slab shadow", room, new Vector3(0f, landing, -9.8f));
+    }
+
     // 锁区按常规屏宽留边。超宽画面能看到地板、光晕和近景伸出墙外的部分。
     // 沿可走平面的墙线向外遮，楼层之间共用一条连续的暗边。
     internal static void Sides(Transform room, float left, float right, float floor, float ceiling)

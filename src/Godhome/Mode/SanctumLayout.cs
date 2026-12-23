@@ -145,20 +145,24 @@ internal static class SanctumLayout
         }
     }
 
-    internal static void Gallery(Transform t, float left, float right, float f, Color light)
+    internal static void Gallery(Transform t, float left, float right, float f, float roof, Color light)
     {
         Colonnade(t, left, right, f, light);
         foreach (float side in new[] { -1f, 1f })
         {
             float edge = side < 0 ? left : right;
-            PutBottom(t, "weave", "Loom_wall_0000_4", edge + side * 0.4f, f - 0.4f, 0.19f, 1.04f, 2.21f, Stone, flip: side < 0);
-            PutTop(t, "weave", "Weaver_shrine_0004_1", edge - side * 3.25f, f + 15f, 1.92f, 1.02f, 1.6f, StoneDim, flip: side > 0);
+            PutBottom(t, "weave", "Loom_wall_0000_4", edge + side * 0.4f, f - 0.4f, 0.19f,
+                1.04f, (roof - f + 2f) / 7.016f, Stone, flip: side < 0);
+            PutBottom(t, "weave", "Crest_Shrine_walls_extra_0001_1_sides", edge + side * 0.88f, f - 0.32f,
+                0.11f, 0.89f, 1.07f, StoneDim, flip: side < 0);
+            PutTop(t, "weave", "Weaver_shrine_0004_1", edge - side * 3.25f, roof + 1.5f, 1.92f,
+                1.02f, (roof - f + 1.7f) / 9.484f, StoneDim, flip: side > 0);
         }
-        Edges(t, left, right, f);
+        Edges(t, left, right, f, roof);
     }
 
     // 前景只掠过脚边和拱顶。负深度会放大视差，不能拿前景柱代替可走边界。
-    private static void Edges(Transform t, float left, float right, float f)
+    private static void Edges(Transform t, float left, float right, float f, float roof)
     {
         Color ink = new(0.012f, 0.016f, 0.031f);
         Color dust = new(0.45f, 0.59f, 0.71f, 0.22f);
@@ -170,9 +174,9 @@ internal static class SanctumLayout
             bool flip = rng.Next(2) == 0;
             float moss = x + Vary(1f, 3.4f);
             float canopy = Mathf.Abs(x - (left + right) / 2f) < 5f ? x + 6.4f : x;
-            PutTop(t, "weave", "Loom_Room_0034_6_short", canopy, f + 14.55f, -2.4f, 1.34f, 0.95f, ink, flip);
-            // 上下层共用同一场景。檐影只压到楼板下沿，放到角色身后，避免染黑上一层。
-            Put(t, "core_glows", "black_fader_moon", canopy, f + Sanctum.UpperRise - Sanctum.SlabThick, 0.59f,
+            PutTop(t, "weave", "Loom_Room_0034_6_short", canopy, roof + 1.05f, -2.4f, 1.34f, 0.95f, ink, flip);
+            // 檐影对齐实际顶面。若顶层也按楼板高度放，仰视时会在悬丝中段形成一道暗缝。
+            Put(t, "core_glows", "black_fader_moon", canopy, roof, 0.59f,
                 6.7f, 1.03f, new Color(1f, 1f, 1f, 0.73f));
             Put(t, "core_glows", "town_layered_0027_10", x + 3f, f + 0.18f, -1.76f, 5.6f, 1.27f, dust, flip);
             Put(t, "core_glows", "black_fader_moon", x + 2f, f - 1.89f, -3.2f, 6.9f, 1.25f, new Color(1f, 1f, 1f, 0.75f));

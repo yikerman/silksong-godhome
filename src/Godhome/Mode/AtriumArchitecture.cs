@@ -17,7 +17,7 @@ internal static class AtriumArchitecture
         hall.SetParent(art, false);
         float left = Sanctum.AtriumLeft, right = Sanctum.AtriumRight;
         float center = left + Sanctum.AtriumDoorTop;
-        LoomDetail.Sides(hall, left, right, f, Sanctum.AtriumTopFloor + 16f);
+        LoomDetail.Sides(hall, left, right, f, Sanctum.AtriumTopFloor + Sanctum.AtriumTopHeight);
         for (int level = 0; level < 3; level++)
         {
             float y = f + level * Sanctum.AtriumRise;
@@ -27,13 +27,15 @@ internal static class AtriumArchitecture
                 1 => new Color(0.4f, 0.43f, 0.67f),
                 _ => new Color(0.48f, 0.52f, 0.68f)
             };
-            Gallery(hall, left, right, y, sky);
+            float roof = y + (level == 2 ? Sanctum.AtriumTopHeight : Sanctum.UnderSlab);
+            Gallery(hall, left, right, y, roof, sky);
             if (level == 2)
             {
                 Crown(hall, center, y);
             }
             else
             {
+                LoomDetail.SlabShadow(hall, left, right, y + Sanctum.AtriumRise);
                 Pair(hall, center, y, level == 0);
             }
         }
