@@ -159,8 +159,9 @@ internal static class StatueSizing
         "second_sentinel"    => (7.50f, 4.50f, 1.56f),
         "grand_mother_silk"  => (8.00f, 5.90f, 0.84f),
         "garmond"            => (7.00f, 4.95f, 1.34f),
-        "cogwork_clapper"    => (7.75f, 4.75f, 1.32f),
-        "shakra"             => (7.25f, 3.65f, 1.88f),
+        // 给默认纹章留出挥针距离，站在击钹者正中向左挥针不应敲到加蒙德的杆。
+        "cogwork_clapper"    => (8.25f, 4.75f, 1.32f),
+        "shakra"             => (6.75f, 3.65f, 1.88f),
         "clover_dancers"     => (7.50f, 5.15f, 1.22f),
         "palestag"           => (6.50f, 4.40f, 1.47f),
         "nyleth"             => (8.50f, 5.80f, 0.95f),

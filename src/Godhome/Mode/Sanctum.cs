@@ -848,6 +848,7 @@ internal static class Sanctum
             Section("statue " + def.Id, () => Statues.Add(MakeStatue(def, x, floor, up)));
         }
 
+        Section("lever contacts", () => artRoot.gameObject.AddComponent<LeverContacts>());
         Section("bench", RestyleBench);
 
         // 万神殿前厅和门。
