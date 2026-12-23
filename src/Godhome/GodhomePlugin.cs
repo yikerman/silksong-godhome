@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -126,6 +127,10 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
         Instance = this;
         Log = Logger;
         PluginDir = Path.GetDirectoryName(Info.Location) ?? Paths.PluginPath;
+        Assembly assembly = typeof(GodhomePlugin).Assembly;
+        string? build = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        string? configuration = assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration;
+        Log.LogInfo($"[Godhome] 构建 / build {build ?? Version} ({configuration}), 游戏 / game {UnityEngine.Application.version}");
         GodhomeConfig.Bind(Config);
         CheckTypesLoad();
         // 试验：前作场景的脚本改绑要在第一次打包前登记（UnitySceneRepacker 的要求）。

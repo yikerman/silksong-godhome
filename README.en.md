@@ -39,7 +39,11 @@ Screenshots are from the Chinese version of the game. All but the last one show 
   - **Plain Weave**: the original difficulty.
   - **Double Weave**: you take double damage.
   - **Severed Thread**: one hit and you die.
+- **Statue records** show victories and best times for each opponent and tier. Reopening the same fight selects the last tier you played.
+- From the **pause menu**, retry the current fight or end the challenge and return to the lobby. A statue retry counts as a new attempt with the same tier and bindings.
 - **Five pantheons**: the Needle, the Performer, the Singer and the Watcher have 12 fights each, with a rest stop after the sixth. Clear all four to open the fifth, the Pantheon of Pharloom: 48 fights with a rest stop every six. A results screen at the end shows the crest from your last fight, the bindings you used and your time, with a mark for a hitless run.
+- To practise one fight in a pantheon, choose **Retry Battle** while paused. You start that fight again with the same health, Silk, gear and supplies you had when you entered. Temporary buffs expire. The entire run becomes practice and cannot set records or unlock doors or rewards. Start a fresh run at the gate to compete again.
+- Each gate shows where you last fell during this session. Clearing that pantheon removes the note. Practice runs and voluntary exits leave it unchanged.
 - **Four bindings**, as in Hollow Knight's Godhome:
   - **Needle**: the needle's level is capped.
   - **Masks**: your masks are capped.
@@ -85,6 +89,7 @@ You need (the installer sets these up):
   `powershell -File scripts/make-reflibs.ps1 -Game <game folder> -Out <output folder>` (`pwsh` on macOS/Linux),
   then set `<SilksongRefDir>output folder</SilksongRefDir>` in `src/Godhome/SilksongPath.props` (not tracked by git), or pass `-p:SilksongRefDir=<output folder>`.
 - `dotnet build src/Godhome/Godhome.csproj -c Release`
+- `python3 tools/check_data.py` checks translation keys, placeholders and battle data offline with Python 3.9 or newer.
 - To install into the game right after building, add `-p:SilksongPluginsFolder=<game folder>\BepInEx\plugins`, or put a `SilksongPath.props` (not tracked by git) in `src/Godhome/`.
 - To build the release archive: `powershell -File scripts/package.ps1` (or `pwsh -File scripts/package.ps1` on macOS/Linux). The script's paths are in `scripts/env.ps1`; put anything that differs on your machine in `scripts/env.local.ps1` (not tracked by git).
 

@@ -2168,7 +2168,9 @@ internal sealed partial class DebugTools : MonoBehaviour
                         yield return Wait(0.5f);
                     }
                 }
-                Check("面板里套上束缚 / bindings set in the panel", PantheonMenu.Chosen == bindings, $"{Bindings.Describe(PantheonMenu.Chosen)}");
+                Check("面板与简易面板的束缚一致 / native and fallback bindings match",
+                    PantheonMenu.Chosen == bindings && LoomUI.Instance.SelectedBindings == bindings,
+                    $"native={PantheonMenu.Chosen}, fallback={LoomUI.Instance.SelectedBindings}, expected={bindings}");
                 PantheonMenu.MoveForTest(UnityEngine.EventSystems.MoveDirection.Down, sid);
                 yield return Wait(0.4f);
                 yield return Shots.Capture(Path.Combine(shotDir, "11-panel-bound.jpg"), junk);

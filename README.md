@@ -39,7 +39,11 @@ BepInEx 5 插件。非官方粉丝作品，与 Team Cherry 无关。
   - **素织**：原版强度。
   - **重织**：受到的伤害翻倍。
   - **断丝**：挨一下就死。
+- **雕像战绩**按对手和难度分别记录。选中难度可看胜场和最快用时。回到同一对手的雕像前，默认选中上次挑战的难度。
+- **暂停菜单**可以重新挑战当前对手，也可以放弃并回到大厅。单场重试沿用难度和束缚，另算一次尝试。
 - **五个万神殿**：针师、伶人、歌者、守望四个万神殿各 12 场，打到第 6 场后有一次休息。前四个都通关后开启第五个“纺络万神殿”：48 场，每 6 场休息一次。打完有结算画面，显示最后一战的纹章、用过的束缚和用时，没挨打会标“无伤”。
+- **万神殿中途想练某一战**，暂停后选「重试本战」。血量、灵丝、配装和补给恢复到这场开战时的状态，临时增益清除。这一轮转为练习，打完也不记战绩、不解锁新门或奖励。下次从门前开始连战，照常记录。
+- 本次读档期间，门前会显示上次战败的场次和对手。通过该殿后提示消失，练习和主动放弃不影响它。
 - **四种束缚**（照前作神居）：
   - **织针**：织针等级封顶。
   - **面具**：面具格数封顶。
@@ -85,6 +89,7 @@ BepInEx 5 插件。非官方粉丝作品，与 Team Cherry 无关。
   `powershell -File scripts/make-reflibs.ps1 -Game <游戏目录> -Out <输出目录>`（macOS / Linux 用 `pwsh`），
   再在 `src/Godhome/SilksongPath.props`（不进 git）里设 `<SilksongRefDir>输出目录</SilksongRefDir>`，或者构建时加 `-p:SilksongRefDir=<输出目录>`。
 - `dotnet build src/Godhome/Godhome.csproj -c Release`
+- `python3 tools/check_data.py` 可离线核对中英文文本、占位符和战斗数据表，需要 Python 3.9 或更新版本。
 - 想构建完直接装进游戏：构建时加 `-p:SilksongPluginsFolder=<游戏目录>\BepInEx\plugins`，或者在 `src/Godhome/` 放一个 `SilksongPath.props`（不进 git）。
 - 打安装包：`powershell -File scripts/package.ps1`（macOS / Linux 用 PowerShell 7：`pwsh -File scripts/package.ps1`）。脚本的路径在 `scripts/env.ps1`，和默认值不一样的，写进 `scripts/env.local.ps1`（不进 git）。
 

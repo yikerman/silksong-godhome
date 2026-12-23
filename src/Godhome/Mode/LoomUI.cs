@@ -186,6 +186,7 @@ internal sealed class LoomUI : MonoBehaviour
     private PantheonDef? challengePantheon;
     private Hk1WorkshopMenu? workshopMenu;
     private Binding bindSel;
+    internal Binding SelectedBindings => bindSel;
     private int panRow;
 
     // 挑战面板用游戏自己的界面（ChallengeMenu，原版样式）；搭不出来才退回下面的简易面板。
