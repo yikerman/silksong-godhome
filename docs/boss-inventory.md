@@ -39,6 +39,7 @@
 | `music.own` | `true` = 这个 Boss 有自己专属的战斗曲（0.14.0 第 31 轮普查标的 15 个，例如蕾丝的 `LaceBattle`）。`Audio.BossMusic` 是全部时，没标的 Boss 开打前、打的时候放的有声音的曲子都换成神居战斗曲，标了的照放原版。借用别的 Boss 曲子的（监工兄弟、原初罪者、噬钟者）和放区域曲的不算 |
 | `debug.kill` | **只在调试自检里用**：对没有血量组件的 Boss 的“击杀”步骤 |
 | `debug.timeout / killInterval` | 自检这个 Boss 最多等几秒（默认用配置 `Debug.SelfTestStepTimeout`）；一击打空后隔几秒再打下一击（默认 5，让倒地 / 换阶段演出走完） |
+| `debug.standX` | 仅自动自检使用。开战并完成进场观察后，让站稳的角色换到指定横坐标一次，不改变玩家入场门和伤害规则。 |
 | `debug.killAdds` | `true` 时自检顺便打掉战斗场景里不是 Boss 的敌人；写成路径数组时只打这些路径下的（场景要先清小怪才推进阶段的 Boss，例如失缚怨魂） |
 | `debug.react` | 条件反应：FSM 步骤加一个 `when`（多个状态用 `\|` 分隔），那个 FSM 正停在 `when` 状态、且停了 `after` 秒（默认 0）时才执行；每帧检查，同一步 1 秒内一次。例如幽影最后一段停在 `Parry Ready` 时替玩家发 `PARRY` |
 | `debug.holdKill` | 暂停秒杀的条件：`{path, fsm, when}`，那个 FSM 停在 `when` 状态时不打 Boss（自检的伤害不需要碰撞体，Boss 休眠、等场景时玩家本来打不到它） |

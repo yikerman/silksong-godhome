@@ -79,6 +79,8 @@ internal sealed class BossDef
     /// <summary>自检这个 Boss 最多等多少秒（0 = 用配置 Debug.SelfTestStepTimeout）。阶段多、演出长的 Boss 要更久。</summary>
     public float DebugTimeout;
 
+    public float? DebugStandX;
+
     /// <summary>自检秒杀：一击真正造成伤害后，等多少秒再打下一击（让倒地 / 换阶段的演出走完）。</summary>
     public float DebugKillInterval = 5f;
 
@@ -277,6 +279,7 @@ internal sealed class FsmRef
 /// 原来没有这个事件的跳转就加一条）、"var"（设 FSM 变量 name，值写在 bool / int / float / string 里）、
 /// "activate" / "deactivate"（开关 path 物体）、"actionLast" / "actionFirst"（把 state 里类型名是 name 的动作挪到最后 / 最前）、
 /// "actionDisable"（停用 state 里唯一一个类型名是 name 的动作，保留其他动作和跳转）、
+/// "endSpawnProtection"（从 from 正常进入 to 时补齐过期的出场无敌解除动作）、
 /// "optionalAudioFade"（淡出的音源已经回收时允许顺序状态继续）、
 /// "holdInput"（state 里的开场状态期间锁住玩家输入，多个状态用 | 分隔，见 ArenaIntroInput）、
 /// "hpCheck"（改 state 里 CompareHP 的血线 threshold，配合 arena.health 用；写了 heal 就一起改同一状态里 AddHP 的回复量）。
@@ -318,6 +321,7 @@ internal sealed class ArenaPatch
         "actionLast" => $"{Path}::{Fsm} [{State}] {Name} → 最后 / last",
         "actionDisable" => $"{Path}::{Fsm} [{State}] 停用 / disable {Name}",
         "actionFirst" => $"{Path}::{Fsm} [{State}] {Name} → 最前 / first",
+        "endSpawnProtection" => $"{Path}::{Fsm} [{From} → {To}] 结束出场保护 / end spawn protection",
         "optionalAudioFade" => $"{Path}::{Fsm} [{State}] 音源已回收时继续 / allow missing fade target",
         "holdInput" => $"{Path}::{Fsm} [{State}] 锁输入 / hold input",
         "holdInvincible" => $"{Path}::{Fsm} [{State}] 开场无敌 / hold invincible",
@@ -477,6 +481,7 @@ internal static class BossCatalog
             b.DebugKill = Steps(debug["kill"], id, "debug.kill");
             // 数值一律过 Num（不认 NaN / 无穷大）再限定范围（Codex 复审）：写成负数或极大值不会让流程卡住或立刻超时。
             b.DebugTimeout = Clamp(Num(debug["timeout"]), 0f, 900f, 0f);
+            b.DebugStandX = Num(debug["standX"]);
             b.DebugKillInterval = Clamp(Num(debug["killInterval"]), 0.5f, 60f, 5f);
             b.DebugAddRoots = Strings(debug["killAdds"]);
             b.DebugKillAdds = Bool(debug, "killAdds") || b.DebugAddRoots.Length > 0;
@@ -495,7 +500,7 @@ internal static class BossCatalog
     private static readonly HashSet<string> EntryKeys = new() { "scene" };
     private static readonly HashSet<string> MusicKeys = new() { "$comment", "replace", "own", "cue", "afterWaves" };
     private static readonly HashSet<string> ArenaKeys = new() { "$comment", "door", "face", "wake", "encountered", "patch", "skipWaves", "end", "enter", "keep", "challenge", "noAdditive", "hudGrace", "playerBounds", "sealAllExits", "fallRespawnY", "health", "clearPersistent" };
-    private static readonly HashSet<string> DebugKeys = new() { "$comment", "kill", "timeout", "killInterval", "killAdds", "react", "holdKill" };
+    private static readonly HashSet<string> DebugKeys = new() { "$comment", "kill", "timeout", "standX", "killInterval", "killAdds", "react", "holdKill" };
 
     private static void Unknown(JObject? o, HashSet<string> known, string id, string prefix)
     {
@@ -689,7 +694,7 @@ internal static class BossCatalog
     private static int? PositiveInt(JToken? t) =>
         t is JValue { Type: JTokenType.Integer, Value: long n } && n is > 0 and <= int.MaxValue ? (int)n : null;
 
-    private static readonly HashSet<string> PatchTypes = new() { "start", "goto", "var", "activate", "deactivate", "actionLast", "actionFirst", "actionDisable", "optionalAudioFade", "holdInput", "holdInvincible", "hpCheck" };
+    private static readonly HashSet<string> PatchTypes = new() { "start", "goto", "var", "activate", "deactivate", "actionLast", "actionFirst", "actionDisable", "optionalAudioFade", "endSpawnProtection", "holdInput", "holdInvincible", "hpCheck" };
 
     private static List<ArenaPatch> Patches(JToken? t, string id)
     {
@@ -752,6 +757,7 @@ internal static class BossCatalog
             {
                 _ when s["pantheonOnly"] is { Type: not JTokenType.Boolean } => "pantheonOnly 要写 true / false",
                 "start" when p.State.Length == 0 => "start 要写 state",
+                "endSpawnProtection" when p.From.Length == 0 || p.To.Length == 0 => "endSpawnProtection 要写 from 和 to",
                 "goto" when p.From.Length == 0 || p.Event.Length == 0 || p.To.Length == 0 => "goto 要写 from、event、to",
                 "var" when valueBad != null => valueBad,
                 "var" when p.Name.Length == 0 || p.ValueType.Length == 0 => "var 要写 name 和 bool / int / float / string 之一",

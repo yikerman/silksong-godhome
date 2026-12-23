@@ -2188,6 +2188,34 @@
             "from": "Boss Title",
             "event": "FINISHED",
             "to": "P3 Pause"
+          },
+          {
+            "type": "endSpawnProtection",
+            "path": "Boss Scene/Husks/Slammer 1",
+            "fsm": "Control",
+            "from": "Spawn Roll",
+            "to": "Spawn Roll Clamp"
+          },
+          {
+            "type": "endSpawnProtection",
+            "path": "Boss Scene/Husks/Slammer 2",
+            "fsm": "Control",
+            "from": "Spawn Roll",
+            "to": "Spawn Roll Clamp"
+          },
+          {
+            "type": "endSpawnProtection",
+            "path": "Boss Scene/Husks/Slasher 1",
+            "fsm": "Control",
+            "from": "Spawn Roll",
+            "to": "Spawn Roll Clamp"
+          },
+          {
+            "type": "endSpawnProtection",
+            "path": "Boss Scene/Husks/Slasher 2",
+            "fsm": "Control",
+            "from": "Spawn Roll",
+            "to": "Spawn Roll Clamp"
           }
         ],
         "end": [
@@ -3028,6 +3056,10 @@
       ],
       "hp": {
         "Cloverstag White Boss": 480
+      },
+      "debug": {
+        "$comment": "落点在 Below Range 里，站着不动时苍白苜鹿能一直挡住来自下方的针击。自检等进场观察结束再移到两个探测区之间。",
+        "standX": 31
       },
       "flags": {
         "defeated": [

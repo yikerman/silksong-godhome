@@ -906,6 +906,13 @@ internal static class Arena
                 t.ToFsmState = to;
                 return "ok";
             }
+            case "endSpawnProtection":
+                if (!f.Initialized)
+                {
+                    f.InitData();
+                }
+                return EndSpawnProtection.Install(f.GetState(p.From), f.GetState(p.To)) ? "ok"
+                    : Bad($"出场保护动作或跳转不符 / unexpected spawn sequence '{p.From}' → '{p.To}'");
             case "hpCheck":
                 if (!f.Initialized)
                 {

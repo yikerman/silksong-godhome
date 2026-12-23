@@ -1070,6 +1070,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         float nextDebugKill = nextKill;
         float nextSlow = nextKill;
         bool everDealt = false;
+        float? standX = PromoRunning ? null : b.DebugStandX;
         var trace = new Dictionary<string, string>();
         // 宣传片（Debug.Promo）：先让自动操作的大黄蜂真打一会儿，这段时间不用调试伤害。
         if (PromoRunning)
@@ -1094,6 +1095,15 @@ internal sealed partial class DebugTools : MonoBehaviour
             if (Time.unscaledTime >= until)
             {
                 break;
+            }
+            if (standX is float x && row.Start && !ArrivalWatch.Watching
+                && HeroController.SilentInstance is { acceptingInput: true, controlReqlinquished: false } hero && hero.cState.onGround)
+            {
+                standX = null;
+                MoveHero(hero, new Vector2(x, hero.transform.position.y));
+                GodhomePlugin.Log.LogInfo($"[Godhome] 自检站位 / test position {b.Id} x={x:0.0}");
+                yield return new WaitForFixedUpdate();
+                continue;
             }
             // 条件反应每帧查（招架这类窗口很短），其余每 0.25 秒做一轮。
             if (b.DebugReact.Count > 0)
@@ -2312,6 +2322,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                 row.Note += $"; 未判定胜利 / no victory (state={mc.State}, result={mc.LastResult})";
                 if (mc.State == LoomState.Fight && Allowed())
                 {
+                    LogDiagnostics(mc, b, scenes);
                     yield return Shots.Capture(shot + "-3-timeout.jpg", row.Shots);
                     mc.ReturnToLobby("self-test timeout");
                 }
