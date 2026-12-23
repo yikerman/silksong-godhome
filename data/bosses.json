@@ -1343,6 +1343,14 @@
         "skipWaves": [
           "Battle Parent/Battle Scene/Wave 1"
         ],
+        "patch": [
+          {
+            "type": "optionalAudioFade",
+            "path": "Battle Parent/Kitchen Pipe Gong",
+            "fsm": "Gong Hit Reaction",
+            "state": "Disable Gong"
+          }
+        ],
         "enter": [
           {
             "type": "register",

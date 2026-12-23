@@ -277,6 +277,7 @@ internal sealed class FsmRef
 /// 原来没有这个事件的跳转就加一条）、"var"（设 FSM 变量 name，值写在 bool / int / float / string 里）、
 /// "activate" / "deactivate"（开关 path 物体）、"actionLast" / "actionFirst"（把 state 里类型名是 name 的动作挪到最后 / 最前）、
 /// "actionDisable"（停用 state 里唯一一个类型名是 name 的动作，保留其他动作和跳转）、
+/// "optionalAudioFade"（淡出的音源已经回收时允许顺序状态继续）、
 /// "holdInput"（state 里的开场状态期间锁住玩家输入，多个状态用 | 分隔，见 ArenaIntroInput）、
 /// "hpCheck"（改 state 里 CompareHP 的血线 threshold，配合 arena.health 用；写了 heal 就一起改同一状态里 AddHP 的回复量）。
 /// 字段的写法见 docs/arena.md。
@@ -317,6 +318,7 @@ internal sealed class ArenaPatch
         "actionLast" => $"{Path}::{Fsm} [{State}] {Name} → 最后 / last",
         "actionDisable" => $"{Path}::{Fsm} [{State}] 停用 / disable {Name}",
         "actionFirst" => $"{Path}::{Fsm} [{State}] {Name} → 最前 / first",
+        "optionalAudioFade" => $"{Path}::{Fsm} [{State}] 音源已回收时继续 / allow missing fade target",
         "holdInput" => $"{Path}::{Fsm} [{State}] 锁输入 / hold input",
         "holdInvincible" => $"{Path}::{Fsm} [{State}] 开场无敌 / hold invincible",
         "hpCheck" => $"{Path}::{Fsm} [{State}] 血线 / HP threshold {HpThreshold}{(HealAmount is int heal ? $"，回复 / heal {heal}" : "")}",
@@ -687,7 +689,7 @@ internal static class BossCatalog
     private static int? PositiveInt(JToken? t) =>
         t is JValue { Type: JTokenType.Integer, Value: long n } && n is > 0 and <= int.MaxValue ? (int)n : null;
 
-    private static readonly HashSet<string> PatchTypes = new() { "start", "goto", "var", "activate", "deactivate", "actionLast", "actionFirst", "actionDisable", "holdInput", "holdInvincible", "hpCheck" };
+    private static readonly HashSet<string> PatchTypes = new() { "start", "goto", "var", "activate", "deactivate", "actionLast", "actionFirst", "actionDisable", "optionalAudioFade", "holdInput", "holdInvincible", "hpCheck" };
 
     private static List<ArenaPatch> Patches(JToken? t, string id)
     {
@@ -754,7 +756,7 @@ internal static class BossCatalog
                 "var" when valueBad != null => valueBad,
                 "var" when p.Name.Length == 0 || p.ValueType.Length == 0 => "var 要写 name 和 bool / int / float / string 之一",
                 "actionLast" or "actionFirst" or "actionDisable" when p.State.Length == 0 || p.Name.Length == 0 => $"{p.Type} 要写 state 和 name（动作的类型名）",
-                "holdInput" or "holdInvincible" when p.State.Length == 0 => $"{p.Type} 要写 state",
+                "holdInput" or "holdInvincible" or "optionalAudioFade" when p.State.Length == 0 => $"{p.Type} 要写 state",
                 "hpCheck" when p.State.Length == 0 || p.HpThreshold == 0 || (s["heal"] != null && p.HealAmount == null)
                     => "hpCheck 要写 state 和正整数的 threshold；heal 可以不写，写了也要是正整数",
                 _ => null,

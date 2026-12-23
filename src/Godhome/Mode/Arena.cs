@@ -7,6 +7,7 @@ using HarmonyLib;
 using HutongGames.PlayMaker;
 using CallMethodProper = HutongGames.PlayMaker.Actions.CallMethodProper;
 using CompareHP = HutongGames.PlayMaker.Actions.CompareHP;
+using FadeAudio = HutongGames.PlayMaker.Actions.FadeAudio;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
@@ -948,6 +949,7 @@ internal static class Arena
                     }
                 }
                 return "ok";
+            case "optionalAudioFade":
             case "actionDisable":
             case "actionFirst":
             case "actionLast":
@@ -967,6 +969,16 @@ internal static class Arena
                 if (st == null)
                 {
                     return Bad($"没有状态 / no state '{p.State}'");
+                }
+                if (p.Type == "optionalAudioFade")
+                {
+                    var fades = st.Actions.OfType<FadeAudio>().Where(a => a.Enabled).ToArray();
+                    if (fades.Length != 1)
+                    {
+                        return Bad($"应有一个淡出动作 / expected one FadeAudio (found {fades.Length})");
+                    }
+                    st.Actions = st.Actions.Select(a => a == fades[0] ? new OptionalAudioFade(fades[0]) : a).ToArray();
+                    return "ok";
                 }
                 if (p.Type == "actionDisable")
                 {
