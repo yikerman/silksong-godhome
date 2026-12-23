@@ -802,7 +802,7 @@ internal sealed partial class ModeController : MonoBehaviour
     /// <summary>
     /// 回大厅的入口。从雕像（或万神殿的门）开的战：以 door_dreamReturn 为入口，把那尊雕像前的回程门名写进
     /// playerData.bossReturnEntryGate，GameManager.EnterHero 换过去（GameManager.cs:3313），游戏自己把人放在雕像前。
-    /// 名录、自检开的战回到长椅。要在快照拷回（RestoreForLobby）之后调，不然会被快照里的值盖掉。
+    /// 在快照拷回（RestoreForLobby）之后调，不然会被快照里的值盖掉。
     /// </summary>
     private (string Scene, string Gate, bool Respawning) LobbyEntry()
     {
@@ -1037,9 +1037,7 @@ internal sealed partial class ModeController : MonoBehaviour
     /// <summary>神居存档里每个 Boss 都能挑战。</summary>
     internal bool IsAvailable(BossDef b) => true;
 
-    internal void StartFight(BossDef b) => StartFight(b, 0, null);
-
-    internal void StartFight(BossDef b, int tier, string? statue)
+    internal void StartFight(BossDef b, int tier = 0)
     {
         if (State != LoomState.Lobby)
         {
@@ -1066,6 +1064,7 @@ internal sealed partial class ModeController : MonoBehaviour
             ShowNotice(L.Get("WAIT_SAVING"), 3f, error: false);
             return;
         }
+        string statue = StatueCatalog.Of(b).Id;
         // 挑战面板开着（自检、调试键直接开战）：先关掉并交还暂停和交互，快照里不能带着面板的 disablePause（Codex 审查 v0.5.0 #2）。
         LoomUI.Instance?.AbortChallenge("fight starting");
         HeroRecovery.NormalizeLoadedData(GameManager.instance);
@@ -1081,15 +1080,15 @@ internal sealed partial class ModeController : MonoBehaviour
             ShowNotice(L.Get("ERR_FIGHT"), 5f);
             return;
         }
-        lastStatueBoss = statue == null ? null : b;
+        lastStatueBoss = b;
         CurrentTier = Mathf.Clamp(tier, 0, 2);
         returnStatue = statue;
-        if (WorkshopBindings != Binding.None && statue != null && GodhomeSave.IsGodhome(GameManager.instance)
+        if (WorkshopBindings != Binding.None && GodhomeSave.IsGodhome(GameManager.instance)
             && GameManager.instance.GetSceneNameString() == Lobby.Scene && Sanctum.Find(statue) != null)
         {
             Bindings.Apply(WorkshopBindings, GameManager.instance.playerData, "workshop " + b.Id);
         }
-        GodhomePlugin.Log.LogInfo($"[Godhome] 开始重温 / reliving {b.Id}（{L.Get("TIER_" + CurrentTier)}{(statue != null ? "，雕像 / statue " + statue : "")}）");
+        GodhomePlugin.Log.LogInfo($"[Godhome] 开始重温 / reliving {b.Id}（{L.Get("TIER_" + CurrentTier)}，雕像 / statue {statue}）");
         BeginBoss(b, firstFight: true, null);
     }
 

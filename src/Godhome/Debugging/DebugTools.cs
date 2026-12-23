@@ -1172,6 +1172,26 @@ internal sealed partial class DebugTools : MonoBehaviour
         }
     }
 
+    private static bool LobbyVisible() =>
+        ModeController.Instance?.State == LoomState.Lobby && Lobby.Ready && LoomUI.Instance != null && LoomUI.Instance.CoverAlpha < 0.02f;
+
+    private static bool LobbyReady() => LobbyVisible() && !PlayerData.instance.atBench
+        && HeroController.SilentInstance is { acceptingInput: true, controlReqlinquished: false };
+
+    // 只有读档后才应在长椅上。挑战回程必须自行站到对应雕像或门前。
+    private IEnumerator LeaveStartingBench()
+    {
+        yield return WaitFor(LobbyVisible, 90f);
+        float end = Time.unscaledTime + 15f;
+        while (Allowed() && LobbyVisible() && PlayerData.instance.atBench && Time.unscaledTime < end)
+        {
+            UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(FindObjectsSortMode.None)
+                .FirstOrDefault(f => f.FsmName == "Bench Control" && f.gameObject.scene.name == Lobby.Scene)?.SendEvent("GET UP");
+            yield return Wait(0.5f);
+        }
+        yield return WaitFor(LobbyReady, 20f);
+    }
+
     private IEnumerator SelfTest(List<BossDef> list, int myRun)
     {
         Beat();
@@ -1206,8 +1226,8 @@ internal sealed partial class DebugTools : MonoBehaviour
             selfTestRoutine = null;
             yield break;
         }
-        yield return WaitFor(() => mc.State == LoomState.Lobby, 90f);
-        if (mc.State != LoomState.Lobby)
+        yield return LeaveStartingBench();
+        if (!LobbyReady())
         {
             SelfTestStatus = "无法进入大厅 / could not reach the lobby";
             GodhomePlugin.Log.LogError($"[Godhome] 自检中止：进不了大厅 / aborted, state={mc.State}");
@@ -1232,8 +1252,8 @@ internal sealed partial class DebugTools : MonoBehaviour
             SelfTestStatus = $"{i + 1}/{list.Count} {b.Id}";
             float t0 = Time.unscaledTime;
 
-            yield return WaitFor(() => mc.State == LoomState.Lobby, 90f);
-            if (mc.State != LoomState.Lobby)
+            yield return WaitFor(LobbyReady, 90f);
+            if (!LobbyReady())
             {
                 row.Note = $"不在大厅 / not in lobby (state={mc.State})";
                 abort = row.Note;
@@ -1446,8 +1466,8 @@ internal sealed partial class DebugTools : MonoBehaviour
             }
 
             // 4. 回大厅
-            yield return WaitFor(() => mc.State == LoomState.Lobby, Mathf.Max(timeout, 60f));
-            row.Return = mc.State == LoomState.Lobby;
+            yield return WaitFor(LobbyVisible, Mathf.Max(timeout, 60f));
+            row.Return = LobbyVisible();
             if (!row.Return)
             {
                 row.Note += (row.Note.Length > 0 ? "; " : "") + $"没回到大厅 / did not return (state={mc.State})";
@@ -1456,6 +1476,9 @@ internal sealed partial class DebugTools : MonoBehaviour
             {
                 yield return Wait(1.5f);
                 yield return Shots.Capture(shot + "-4-lobby.jpg", row.Shots);
+                string? gate = HeroController.instance.GetEntryGateName();
+                string? expected = Sanctum.ReturnGateName(StatueCatalog.Of(b).Id);
+                EntryNote(row, gate == expected && !PlayerData.instance.atBench, "回到对应雕像 / return to statue", $"{gate} (expected {expected})");
                 // 0.10.5：回大厅后真的能落地（Boss 演出改了刚体、重力、显示时这里抓得到，自检别的项都不要求人自己动）。
                 var fall = new HeroCheck.Result();
                 yield return Beating(HeroCheck.Fall(fall));
@@ -1829,16 +1852,13 @@ internal sealed partial class DebugTools : MonoBehaviour
                 + $"camera={(cam != null ? $"({cam.transform.position.x:0.0}, {cam.transform.position.y:0.0})" : "-")} cover={LoomUI.Instance?.CoverAlpha:0.00} result={LoomUI.Instance?.ResultBusy} "
                 + $"{ViewInfo.CameraLuma()} {ViewInfo.HudOpaque()} {ViewInfo.Darkness()} {ViewInfo.Covering(8)} {ViewInfo.Canvases()}");
         }
-        bool LobbyReady() => mc.State == LoomState.Lobby && Lobby.Ready && LoomUI.Instance != null && LoomUI.Instance.CoverAlpha < 0.02f
-            && HeroController.SilentInstance != null && HeroController.SilentInstance.acceptingInput && !HeroController.SilentInstance.controlReqlinquished;
-
         if (!GodhomeSave.IsGodhome(GameManager.instance))
         {
             abort = "不是神居存档 / not a godhome save";
         }
         if (abort == null)
         {
-            yield return WaitFor(() => mc.State == LoomState.Lobby && Lobby.Ready && LoomUI.Instance != null && LoomUI.Instance.CoverAlpha < 0.02f, 90f);
+            yield return LeaveStartingBench();
             ToolReminderCheck.Run(Check);
             foreach (int fps in new[] { 60, 120 })
             {
@@ -1849,19 +1869,6 @@ internal sealed partial class DebugTools : MonoBehaviour
                 }
                 Check("连战计时 / pantheon timer", Math.Abs(clock.Elapsed - 1800f) < 0.001f, $"{fps} fps, {clock.Elapsed:R}s");
             }
-            // 读档后坐在长椅上：先起身（和长廊巡视一样，给长椅 FSM 发 GET UP）。
-            float upUntil = Time.unscaledTime + 15f;
-            while (Time.unscaledTime < upUntil && HeroController.SilentInstance != null && (PlayerData.instance.atBench || !HeroController.SilentInstance.acceptingInput))
-            {
-                if (PlayerData.instance.atBench)
-                {
-                    PlayMakerFSM? benchFsm = UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(FindObjectsSortMode.None)
-                        .FirstOrDefault(f => f != null && f.FsmName == "Bench Control");
-                    benchFsm?.SendEvent("GET UP");
-                }
-                yield return Wait(0.5f);
-            }
-            yield return WaitFor(LobbyReady, 20f);
             if (!LobbyReady())
             {
                 HeroController? hh = HeroController.SilentInstance;

@@ -648,15 +648,15 @@ internal sealed partial class DebugTools
             }
             yield return WaitFor(PHubReady, 90f);
             yield return WaitFor(() => !SaveGuard.SaveQueueBusy(), 15f);
-            string? statue = StatueCatalog.Of(b)?.Id;
-            if (statue != null && Sanctum.Find(statue) is Statue slot)
+            string statue = StatueCatalog.Of(b).Id;
+            if (Sanctum.Find(statue) is Statue slot)
             {
                 slot.SetCurrent(b, save: false);
                 yield return PromoStand(slot.X - 1.8f, slot.Floor);
             }
             int tier = i % 3;
-            Mark("fight-begin", $"{b.Id} tier {tier} statue {statue ?? "-"}");
-            mc.StartFight(b, tier, statue);
+            Mark("fight-begin", $"{b.Id} tier {tier} statue {statue}");
+            mc.StartFight(b, tier);
             yield return PromoFightBody(b);
             i++;
         }

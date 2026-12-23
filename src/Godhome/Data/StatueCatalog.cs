@@ -39,7 +39,7 @@ internal static class StatueCatalog
 {
     internal static List<StatueDef> All { get; private set; } = new();
 
-    internal static StatueDef? Of(BossDef b) => All.FirstOrDefault(s => s.Variants.Contains(b));
+    internal static StatueDef Of(BossDef b) => All.Single(s => s.Variants.Contains(b));
 
     internal static void Load(string path)
     {

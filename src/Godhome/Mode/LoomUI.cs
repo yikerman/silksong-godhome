@@ -167,7 +167,6 @@ internal sealed class LoomUI : MonoBehaviour
     // 交还暂停、交互不能依赖它还活着；disablePause 只还给打开面板时的那份存档数据。
     private bool challengeOpen;
     private Statue? challengeStatue;
-    private string challengeId = "";
     private BossDef? challengeBoss;
     private PlayerData? challengePd;
     private bool challengePausePrev;
@@ -300,7 +299,6 @@ internal sealed class LoomUI : MonoBehaviour
         challengeDoor = null;
         challengePantheon = null;
         challengeStatue = s;
-        challengeId = s.Def.Id;
         challengeBoss = s.Current;
         challengePd = PlayerData.instance;
         challengeFrame = Time.frameCount;
@@ -405,7 +403,7 @@ internal sealed class LoomUI : MonoBehaviour
         }
         if (start && boss != null && s != null && mc != null && mc.State == LoomState.Lobby)
         {
-            mc.StartFight(boss, tierSel, challengeId);
+            mc.StartFight(boss, tierSel);
         }
     }
 
