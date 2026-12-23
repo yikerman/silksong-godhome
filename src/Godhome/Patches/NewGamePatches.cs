@@ -48,29 +48,23 @@ internal static class GodhomeButtonPatch
     }
 }
 
-/// <summary>神居按钮的文字：前作 CP3 表的两个键换成我们的中英文。</summary>
+/// <summary>游戏从固定语言表读取模式按钮和交互提示。</summary>
 internal static class ModeText
 {
-    private const string Sheet = "CP3";
-
     internal static bool TryGet(string key, string sheet, out string text)
     {
-        text = "";
-        if (sheet != Sheet)
+        text = (sheet, key) switch
         {
-            return false;
-        }
-        switch (key)
-        {
-            case "MODE_GODSGLORY":
-                text = L.Get("MODE_NAME");
-                return true;
-            case "MODE_GODSGLORY_DESC":
-                text = L.Get("MODE_DESC");
-                return true;
-            default:
-                return false;
-        }
+            ("CP3", "MODE_GODSGLORY") => L.Get("MODE_NAME"),
+            ("CP3", "MODE_GODSGLORY_DESC") => L.Get("MODE_DESC"),
+            ("Prompts", "LOOM_TO_HALL") => L.Get("LOOM_TO_HALL"),
+            ("Prompts", "LOOM_TO_ATRIUM") => L.Get("LOOM_TO_ATRIUM"),
+            ("Prompts", "LOOM_TO_SANCTUM") => L.Get("LOOM_TO_SANCTUM"),
+            ("Prompts", "LOOM_RECORDS") => L.Get("HALL_SUMMARY"),
+            ("Prompts", "LOOM_BINDINGS") => L.Get("HALL_BINDINGS"),
+            _ => "",
+        };
+        return text.Length != 0;
     }
 }
 

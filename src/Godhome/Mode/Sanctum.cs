@@ -16,11 +16,7 @@ namespace Godhome;
 /// 物体的 Start 还没跑、大黄蜂还没放进来）把原来的渲染物全部藏起来、碰撞体全部关掉，只留长椅（复活点）和门（进场用）；
 /// 马上搭好新地形和镜头锁定区（Prepare）。到场以后再从游戏图集里借精灵把画面搭出来（BuildRoutine，见 SanctumArt）。
 ///
-/// 布局（x 往右，地面 FloorY 是长椅脚下）：
-/// - 圣所本体 x 0..64：中央是长椅和身后的“织忆之机”（织者符文、光柱、垂下的灵丝），两侧古织者像，右边丝门通往长廊。
-/// - 忆像长廊 x 120 起：上下两层（像前作的神居），每层一排雕像。左端有丝线升降（上下层之间传送）和回圣所的丝门，
-///   两层之间走左端的丝线升降。雕像用图鉴立绘当“忆像”，底座、拉杆、符文都是游戏里织者遗迹的原图。
-/// 圣所和长廊之间用丝线传送（画面渐暗 → 瞬移 → 渐亮），同一个场景里，不切场景。
+/// 长椅在圣所中央，西门通前厅，东门通长廊。三个房间共用场景，丝门和升降在黑幕下传送。
 /// </summary>
 internal static class Sanctum
 {
@@ -34,15 +30,18 @@ internal static class Sanctum
     internal const float AltarX = 31f;
     internal const float HallLeft = 120f;
     internal const float Spacing = 7.5f;
-    internal const float FirstStatue = 30f;
+    internal const float FirstStatue = 34.5f;
+    internal static int LowerCount => (StatueCatalog.All.Count + 1) / 2;
     internal const float UpperRise = 15f;
     internal const float SlabThick = 1.5f;
     internal const float CamAbove = 5.8f;
-    internal const float HallGateOffset = 4f;
-    internal const float LiftOffset = 10f;
+    internal const float HallGateOffset = 5.75f;
+    internal const float BoardOffset = 20.5f;
+    internal const float BindingOffset = FirstStatue - Spacing;
 
-    /// <summary>升降落点离升降中心多远（落在另一头升降的交互区外面，免得一到就弹出提示）。</summary>
-    internal const float LiftLanding = 2.4f;
+    // 丝门和相邻升降间留一段可站立的地面。落在正中，两个提示都不会触发。
+    internal const float LandingOffset = 3.75f;
+    internal const float LiftOffset = HallGateOffset + 2f * LandingOffset;
 
     // ── 万神殿前厅（长廊右边单独一间，三层）。镜头 x 不能小于 14.6（CameraController），所以只能往右放。 ──
     /// <summary>圣所里去前厅的丝门（原来那尊古织者像的位置）。</summary>
@@ -50,8 +49,8 @@ internal static class Sanctum
     internal const float AtriumGap = 40f;
     internal const float AtriumWidth = 66f;
     internal const float AtriumRise = 15f;
-    internal const float AtriumGateOffset = 6f;
-    internal const float AtriumLiftA = 12f;
+    internal const float AtriumGateOffset = HallGateOffset;
+    internal const float AtriumLiftA = LiftOffset;
     internal const float AtriumLiftB = 57f;
     internal const float AtriumDoorA = 25f;
     internal const float AtriumDoorB = 43f;
@@ -81,7 +80,7 @@ internal static class Sanctum
     /// <summary>画面（美术、雕像、交互）搭过了（可能不完整，见 BuildOk）。</summary>
     internal static bool Built { get; private set; }
 
-    /// <summary>画面完整：雕像、四个传送点都搭好，没有出错。</summary>
+    /// <summary>画面、雕像和传送点都搭好，没有出错。</summary>
     internal static bool BuildOk { get; private set; }
 
     /// <summary>正在丝线传送（期间不响应别的交互）。</summary>
@@ -119,9 +118,7 @@ internal static class Sanctum
     private static int travelToken;
     private static readonly List<RaycastHit2D> floorHits = new();
 
-    internal static CameraLockArea? HubArea { get; private set; }
-    internal static CameraLockArea? HallArea { get; private set; }
-    internal static CameraLockArea? AtriumArea { get; private set; }
+    internal static readonly List<CameraLockArea> CameraAreas = new();
 
     /// <summary>镜头边界放宽到最右边的前厅、最高的前厅上层。</summary>
     internal static float WantXLimit => AtriumRight - 14.6f;
@@ -187,7 +184,7 @@ internal static class Sanctum
         Statues.Clear();
         Doors.Clear();
         ReturnGates.Clear();
-        AtriumArea = null;
+        CameraAreas.Clear();
         originalRoots.Clear();
         hidden.Clear();
         offColliders.Clear();
@@ -198,8 +195,6 @@ internal static class Sanctum
         bench = null;
         sceneManager = null;
         reference = null;
-        HubArea = null;
-        HallArea = null;
         Built = false;
         BuildOk = false;
         Busy = false;
@@ -251,9 +246,7 @@ internal static class Sanctum
         }
         // 地面：长椅脚下（原地形还开着的时候量）。
         FloorY = MeasureFloor(bench.transform.position, scene);
-        int n = StatueCatalog.All.Count;
-        int lower = (n + 1) / 2;
-        HallRight = HallLeft + FirstStatue + Mathf.Max(0, lower - 1) * Spacing + 6f;
+        HallRight = HallLeft + FirstStatue + Mathf.Max(0, LowerCount - 1) * Spacing + 8f + LiftOffset;
 
         PickReferences(all);
         HideOriginal(all);
@@ -278,7 +271,7 @@ internal static class Sanctum
     /// <summary>雕像 i 的位置（和 BuildArt 摆雕像的算法一样：一半在下层，一半在上层）。</summary>
     internal static (float X, float Floor, bool Upper) StatueSpot(int i)
     {
-        int lower = (StatueCatalog.All.Count + 1) / 2;
+        int lower = LowerCount;
         bool up = i >= lower;
         int k = up ? i - lower : i;
         return (HallLeft + FirstStatue + k * Spacing, up ? UpperY : FloorY, up);
@@ -470,7 +463,7 @@ internal static class Sanctum
     }
 
     /// <summary>
-    /// 圣所的光：不用原房间（织巢）的地图区调色和黑暗度，换成暖白的环境光、金色的大黄蜂光晕、稍暖的调色曲线、黑暗度 0。
+    /// 圣所的光：不用原房间（织巢）的地图区调色和黑暗度，换成暖白的环境光、偏冷的角色光、稍暖的调色曲线、黑暗度 0。
     /// 依据（反编译 CustomSceneManager）：Start 里 mapZone 不是 NONE 且没勾 overrideColorSettings 时，按地图区默认值
     /// 覆盖调色字段，再 UpdateScene 写进 GameCameras 的调色和环境光；darknessLevel 在 Start 写进暗角的
     /// “Darkness Control” FSM，Update 里再 SetDarkness。这里在 Start 之前改字段，所以第一帧就是圣所的光。
@@ -498,11 +491,11 @@ internal static class Sanctum
         Traverse.Create(m).Field("overrideColorSettings").SetValue(true);
         m.saturation = 0.92f;
         m.redChannel = AnimationCurve.Linear(0f, 0f, 1f, 1f);
-        m.greenChannel = AnimationCurve.Linear(0f, 0f, 1f, 0.97f);
-        m.blueChannel = AnimationCurve.Linear(0f, 0.02f, 1f, 0.9f);
+        m.greenChannel = AnimationCurve.Linear(0f, 0f, 1f, 0.99f);
+        m.blueChannel = AnimationCurve.Linear(0f, 0.02f, 1f, 0.99f);
         m.defaultColor = new Color(1f, 0.95f, 0.86f, 1f);
         m.defaultIntensity = 1f;
-        m.heroLightColor = new Color(1f, 0.86f, 0.62f, 0.5f);
+        m.heroLightColor = new Color(0.58f, 0.65f, 0.8f, 0.18f);
         m.heroSaturationOffset = 0f;
         m.blurPlaneVibranceOffset = 0f;
         m.darknessLevel = 0;
@@ -511,6 +504,9 @@ internal static class Sanctum
         m.noParticles = true;
         // 场景黑边（CustomSceneManager.Start → DrawBlackBorders 按 sceneBordersMask 在原房间四周摆黑条）：一条都不要。
         m.sceneBordersMask = 0;
+        // PositionToHero 在固定帧重读寄宿场景的地块边界，早于 LateUpdate。右、上边界由每层的锁定区决定。
+        m.sceneEdgeCameraClampMask &= ~((1 << (int)CustomSceneManager.SceneBorderPositions.Right)
+            | (1 << (int)CustomSceneManager.SceneBorderPositions.Top));
     }
 
     /// <summary>到场后再套一次（准备晚了、Start 已经跑过的情况；平时只是重复写同样的值）。</summary>
@@ -592,7 +588,6 @@ internal static class Sanctum
         Solid(t, "Hall Floor", l - 12f, f - 14f, r + 12f, f, fill);
         Solid(t, "Hall Wall L", l - 12f, f, l, u + 24f, fill);
         Solid(t, "Hall Wall R", r, f, r + 12f, u + 24f, fill);
-        // 楼板一直铺到右墙：两层之间只走左端的丝线升降（原来右端的台阶上不去、下不来，删了）。
         Solid(t, "Hall Slab", l, u - SlabThick, r, u, fill);
         Solid(t, "Hall Ceiling", l - 12f, u + 15f, r + 12f, u + 26f, fill);
         // 万神殿前厅：三层，楼板铺满（层与层之间只走丝线升降）。
@@ -628,14 +623,19 @@ internal static class Sanctum
     private static void BuildCameraAreas()
     {
         float f = FloorY;
-        HubArea = LockArea("Hub Camera", HubLeft, f - 6f, HubRight, f + 26f, HubLeft + 14.6f, HubRight - 14.6f, f + CamAbove, f + CamAbove);
-        HallArea = LockArea("Hall Camera", HallLeft, f - 6f, HallRight, UpperY + 16f, HallLeft + 14.6f, HallRight - 14.6f, f + CamAbove, UpperY + CamAbove);
-        AtriumArea = LockArea("Atrium Camera", AtriumLeft, f - 6f, AtriumRight, AtriumTopFloor + 16f, AtriumLeft + 14.6f, AtriumRight - 14.6f, f + CamAbove, AtriumTopFloor + CamAbove);
-        Sanctum.ExtendCamera();
+        // 一层一个镜头。相邻区域在实心楼板内部交界，跳到天花板也不会触发楼上的锁定区。
+        LockFloor("Hub", HubLeft, HubRight, f, 24f);
+        LockFloor("Hall", HallLeft, HallRight, f, UpperRise);
+        LockFloor("Upper Hall", HallLeft, HallRight, UpperY, 16f);
+        LockFloor("Atrium", AtriumLeft, AtriumRight, f, AtriumRise);
+        LockFloor("Middle Atrium", AtriumLeft, AtriumRight, f + AtriumRise, AtriumRise);
+        LockFloor("Upper Atrium", AtriumLeft, AtriumRight, AtriumTopFloor, 17f);
     }
 
-    private static CameraLockArea LockArea(string name, float x0, float y0, float x1, float y1, float cxMin, float cxMax, float cyMin, float cyMax)
+    private static void LockFloor(string name, float x0, float x1, float floor, float rise)
     {
+        float y0 = floor - SlabThick / 2f;
+        float y1 = y0 + rise;
         var go = new GameObject(name) { layer = lockLayer };
         go.SetActive(false);
         go.transform.SetParent(root!.transform, false);
@@ -645,14 +645,11 @@ internal static class Sanctum
         box.size = new Vector2(x1 - x0, y1 - y0);
         CameraLockArea la = go.AddComponent<CameraLockArea>();
         la.positionSpace = Space.World;
-        la.cameraXMin = cxMin;
-        la.cameraXMax = cxMax;
-        la.cameraYMin = cyMin;
-        la.cameraYMax = cyMax;
-        la.lookYMin = cyMin;
-        la.lookYMax = cyMax;
+        la.cameraXMin = x0 + 14.6f;
+        la.cameraXMax = x1 - 14.6f;
+        la.cameraYMin = la.cameraYMax = la.lookYMin = la.lookYMax = floor + CamAbove;
+        CameraAreas.Add(la);
         go.SetActive(true);
-        return la;
     }
 
     /// <summary>
@@ -816,12 +813,12 @@ internal static class Sanctum
         }
         Section("hub", () => SanctumLayout.BuildHub(artRoot, FloorY));
         Section("hall", () => SanctumLayout.BuildHall(artRoot, FloorY));
-        Section("summary", () => SanctumBoard.Prepare(artRoot, HallLeft + 16f, FloorY));
-        Section("bindings", () => Hk1BindingStand.PrepareSanctum(artRoot, HallLeft + 23f, FloorY));
+        Section("summary", () => SanctumBoard.Prepare(artRoot, HallLeft + BoardOffset, FloorY));
+        Section("bindings", () => Hk1BindingStand.PrepareSanctum(artRoot, HallLeft + BindingOffset, FloorY));
 
         // 雕像：一半在下层，一半在上层，按幕排列（位置和回程门一样按 StatueSpot 算）。
         int n = StatueCatalog.All.Count;
-        int lower = (n + 1) / 2;
+        int lower = LowerCount;
         for (int i = 0; i < n; i++)
         {
             (float x, float floor, bool up) = StatueSpot(i);
@@ -841,25 +838,42 @@ internal static class Sanctum
             Section("door " + pd.Id, () => Doors.Add(MakeDoor(pd, k)));
         }
 
-        // 传送：圣所 ⇄ 长廊入口（“进入”，照前作神居的门），长廊下层 ⇄ 上层；圣所 ⇄ 万神殿前厅，前厅三层之间。
-        float f = FloorY;
         int gates = 0;
-        void Gate(string name, Vector2 at, InteractableBase.PromptLabels label, Vector2 target, bool faceRight)
-            => Section(name, () => { SilkGate.Make(artRoot, name, at, label, target, faceRight, InteractLayer); gates++; });
-        Gate("Gate Hub→Hall", new Vector2(HubGateX, f), InteractableBase.PromptLabels.Enter, new Vector2(HallLeft + HallGateOffset + 2.5f, f), true);
-        Gate("Gate Hall→Hub", new Vector2(HallLeft + HallGateOffset, f), InteractableBase.PromptLabels.Enter, new Vector2(HubGateX - 3f, f), false);
-        Gate("Lift Up", new Vector2(HallLeft + LiftOffset, f), InteractableBase.PromptLabels.Ascend, new Vector2(HallLeft + LiftOffset + LiftLanding, UpperY), true);
-        Gate("Lift Down", new Vector2(HallLeft + LiftOffset, UpperY), InteractableBase.PromptLabels.Descend, new Vector2(HallLeft + LiftOffset + LiftLanding, f), true);
-        float al = AtriumLeft, a1 = f + AtriumRise, a2 = AtriumTopFloor;
-        Gate("Gate Hub→Atrium", new Vector2(HubAtriumGateX, f), InteractableBase.PromptLabels.Enter, new Vector2(al + AtriumGateOffset + 2.5f, f), true);
-        Gate("Gate Atrium→Hub", new Vector2(al + AtriumGateOffset, f), InteractableBase.PromptLabels.Enter, new Vector2(HubAtriumGateX + 3f, f), true);
-        Gate("Atrium Lift Up 1", new Vector2(al + AtriumLiftA, f), InteractableBase.PromptLabels.Ascend, new Vector2(al + AtriumLiftA + LiftLanding, a1), true);
-        Gate("Atrium Lift Down 1", new Vector2(al + AtriumLiftA, a1), InteractableBase.PromptLabels.Descend, new Vector2(al + AtriumLiftA + LiftLanding, f), true);
-        Gate("Atrium Lift Up 2", new Vector2(al + AtriumLiftB, a1), InteractableBase.PromptLabels.Ascend, new Vector2(al + AtriumLiftB - LiftLanding, a2), false);
-        Gate("Atrium Lift Down 2", new Vector2(al + AtriumLiftB, a2), InteractableBase.PromptLabels.Descend, new Vector2(al + AtriumLiftB - LiftLanding, a1), false);
+        void Gate(string name, Passage passage, float x, float y, float toX, float toY, bool right)
+        {
+            float landing = toX + (right ? LandingOffset : -LandingOffset);
+            Section(name, () =>
+            {
+                SilkGate.Make(artRoot, name, passage, new Vector2(x, y), new Vector2(landing, toY), right);
+                gates++;
+            });
+        }
+        void Lift(string up, string down, float x, float low, float high, bool right)
+        {
+            Gate(up, Passage.Ascend, x, low, x, high, right);
+            Gate(down, Passage.Descend, x, high, x, low, right);
+        }
+
+        float f = FloorY;
+        float west = HallLeft + HallGateOffset, east = HallRight - HallGateOffset;
+        Gate("Gate Hub→Hall", Passage.Hall, HubGateX, f, west, f, true);
+        Gate("Gate Hall→Hub", Passage.Sanctum, west, f, HubGateX, f, false);
+        Gate("Gate Upper Hall→Hub", Passage.Sanctum, west, UpperY, HubGateX, f, false);
+        Gate("Gate East Hall→Hub", Passage.Sanctum, east, f, HubGateX, f, false);
+        Gate("Gate Upper East Hall→Hub", Passage.Sanctum, east, UpperY, HubGateX, f, false);
+        Lift("Lift Up", "Lift Down", HallLeft + LiftOffset, f, UpperY, true);
+        Lift("East Lift Up", "East Lift Down", HallRight - LiftOffset, f, UpperY, false);
+
+        float entrance = AtriumLeft + AtriumGateOffset, mid = f + AtriumRise;
+        Gate("Gate Hub→Atrium", Passage.Atrium, HubAtriumGateX, f, entrance, f, true);
+        Gate("Gate Atrium→Hub", Passage.Sanctum, entrance, f, HubAtriumGateX, f, true);
+        Gate("Gate Middle Atrium→Hub", Passage.Sanctum, entrance, mid, HubAtriumGateX, f, true);
+        Gate("Gate Upper Atrium→Hub", Passage.Sanctum, entrance, AtriumTopFloor, HubAtriumGateX, f, true);
+        Lift("Atrium Lift Up 1", "Atrium Lift Down 1", AtriumLeft + AtriumLiftA, f, mid, true);
+        Lift("Atrium Lift Up 2", "Atrium Lift Down 2", AtriumLeft + AtriumLiftB, mid, AtriumTopFloor, false);
 
         Built = true;
-        BuildOk = errors == 0 && gates == 10 && Statues.Count == n && Doors.Count == PantheonCatalog.All.Count;
+        BuildOk = errors == 0 && Statues.Count == n && Doors.Count == PantheonCatalog.All.Count;
         int sprites = Statues.Count(s => s.HasSprite);
         Note = $"圣所 / sanctum: 地面 / floor y={FloorY:0.00}，长廊 / hall x {HallLeft:0}..{HallRight:0.0}（两层 / floors {FloorY:0.0} & {UpperY:0.0}）；雕像 / statues {Statues.Count}（下 / lower {lower}，上 / upper {n - lower}），有立绘 / with art {sprites}；万神殿前厅 / atrium x {AtriumLeft:0.0}..{AtriumRight:0.0}，门 / doors {Doors.Count}（封着 / locked {Doors.Count(d => d.Locked)}）；传送点 / gates {gates}；美术 / art {SanctumLayout.Placed} 件，缺 / missing {SanctumArt.MissingSprites}；藏起原图 / hid {hidden.Count}"
             + (BuildOk ? "" : $"；不完整 / INCOMPLETE（出错 / errors {errors}）");
@@ -987,13 +1001,13 @@ internal static class Sanctum
             // 交互（“挑战”），和雕像一样：加完组件再设提示文字。
             var trig = new GameObject("Challenge") { layer = InteractLayer };
             trig.transform.SetParent(go.transform, false);
-            trig.transform.position = new Vector3(x, floor + 2f, 0f);
+            trig.transform.position = new Vector3(x, floor + 1.6f, 0f);
             BoxCollider2D tc = trig.AddComponent<BoxCollider2D>();
             tc.isTrigger = true;
-            tc.size = new Vector2(3.4f, 4f);
+            tc.size = new Vector2(d.Opening, 3.2f);
             var marker = new GameObject("Prompt Marker");
             marker.transform.SetParent(go.transform, false);
-            marker.transform.position = new Vector3(x, floor + 7.6f * d.Size, 0f);
+            marker.transform.position = new Vector3(x, floor + d.PromptHeight, 0f);
             PantheonDoorInteract di = trig.AddComponent<PantheonDoorInteract>();
             di.Door = d;
             di.PromptMarker = marker.transform;
@@ -1411,7 +1425,7 @@ internal static class Sanctum
     }
 
     /// <summary>
-    /// 丝线传送：大黄蜂身上起一团丝光，画面渐暗，瞬移，画面渐亮。全程交互挡着（SilkGate.Interact 里 DisableInteraction）。
+    /// 丝线传送。全程交互挡着（SilkGate.Interact 里 DisableInteraction）。
     /// </summary>
     internal static IEnumerator SilkTravel(SilkGate gate)
     {
@@ -1428,7 +1442,7 @@ internal static class Sanctum
         try
         {
             GodhomePlugin.Log.LogInfo($"[Godhome] 丝线传送 / silk travel: {gate.name} → ({gate.Target.x:0.0}, {gate.Target.y:0.0})");
-            SanctumLayout.TravelBurst(hero.transform.position);
+            gate.Flash(hero.transform.position, arriving: false);
             LoomUI.Instance?.FadeCover(1f, 0.45f);
             yield return WaitUnpaused(0.5f, Valid);
             if (!Valid())
@@ -1450,11 +1464,12 @@ internal static class Sanctum
             {
                 hero.FaceLeft();
             }
-            yield return WaitUnpaused(0.15f, Valid);
-            if (Valid())
+            yield return WaitUnpaused(1f, () => Valid() && CameraController.IsPositioningCamera);
+            if (!Valid())
             {
-                SanctumLayout.TravelBurst(hero.transform.position);
+                yield break;
             }
+            gate.Flash(hero.transform.position, arriving: true);
             LoomUI.Instance?.FadeCover(0f, 0.5f);
             faded = true;
             yield return WaitUnpaused(0.3f, Valid);
@@ -1501,6 +1516,7 @@ internal static class Sanctum
     internal static void Forget()
     {
         ResetState();
+        AtriumLayout.ReleaseSetting();
         LobbySceneRef = default;
     }
 
@@ -1557,7 +1573,7 @@ internal sealed class SanctumCamera : MonoBehaviour
         if (zones != null)
         {
             // 只解除原大厅的锁定区，别的场景的不碰；没有要解除的就不复制列表（Codex 审查 v0.6.0 #13、#17）。
-            bool Foreign(CameraLockArea? z) => z == null || (z != Sanctum.HubArea && z != Sanctum.HallArea && z != Sanctum.AtriumArea && z.gameObject.scene == Sanctum.LobbySceneRef);
+            bool Foreign(CameraLockArea? z) => z == null || (z.gameObject.scene == Sanctum.LobbySceneRef && !Sanctum.CameraAreas.Contains(z));
             bool any = false;
             for (int i = 0; i < zones.Count && !any; i++)
             {
@@ -1589,9 +1605,9 @@ internal sealed class SanctumCamera : MonoBehaviour
             if (relock && cc.mode != CameraController.CameraMode.FROZEN)
             {
                 relock = false;
-                foreach (CameraLockArea? z in new[] { Sanctum.HubArea, Sanctum.HallArea, Sanctum.AtriumArea })
+                foreach (CameraLockArea z in Sanctum.CameraAreas)
                 {
-                    if (z != null && zones.Contains(z))
+                    if (zones.Contains(z))
                     {
                         cc.LockToArea(z);
                     }
@@ -1606,31 +1622,62 @@ internal sealed class SanctumCamera : MonoBehaviour
     }
 }
 
-/// <summary>丝门 / 丝线升降：交互后丝线传送到目标位置。</summary>
+internal enum Passage
+{
+    Hall,
+    Atrium,
+    Sanctum,
+    Ascend,
+    Descend,
+}
+
 internal sealed class SilkGate : InteractableBase
 {
-    internal Vector2 Target;
-    internal bool FaceRight;
+    internal Vector2 Target { get; private set; }
+    internal bool FaceRight { get; private set; }
+    internal Passage Way { get; private set; }
+    internal bool IsLift => Way is Passage.Ascend or Passage.Descend;
+    internal float Opening => IsLift ? 4.4f : 4.7f;
+    private SilkCurtain? threads;
 
-    internal static SilkGate Make(Transform parent, string name, Vector2 at, PromptLabels label, Vector2 target, bool faceRight, int layer)
+    public override string InteractLabelDisplay => Way switch
     {
-        var go = new GameObject(name) { layer = layer };
+        Passage.Hall => "LOOM_TO_HALL",
+        Passage.Atrium => "LOOM_TO_ATRIUM",
+        Passage.Sanctum => "LOOM_TO_SANCTUM",
+        _ => base.InteractLabelDisplay,
+    };
+
+    internal static void Make(Transform parent, string name, Passage way, Vector2 at, Vector2 target, bool right)
+    {
+        var go = new GameObject(name) { layer = Sanctum.InteractLayer };
         go.transform.SetParent(parent, false);
-        go.transform.position = new Vector3(at.x, at.y + 1.6f, 0f);
-        BoxCollider2D c = go.AddComponent<BoxCollider2D>();
-        c.isTrigger = true;
-        c.size = new Vector2(2.6f, 3.2f);
+        go.transform.position = at;
+        var box = go.AddComponent<BoxCollider2D>();
+        box.isTrigger = true;
         var marker = new GameObject("Prompt Marker");
         marker.transform.SetParent(go.transform, false);
-        marker.transform.position = new Vector3(at.x, at.y + 5.2f, 0f);
-        SilkGate g = go.AddComponent<SilkGate>();
-        g.Target = target;
-        g.FaceRight = faceRight;
-        g.PromptMarker = marker.transform;
-        g.InteractLabel = label;
-        SanctumLayout.DressGate(go.transform, at, label);
-        return g;
+        var gate = go.AddComponent<SilkGate>();
+        gate.Way = way;
+        gate.Target = target;
+        gate.FaceRight = right;
+        box.size = new Vector2(gate.Opening, 3.2f);
+        box.offset = Vector2.up * (box.size.y / 2f);
+        marker.transform.localPosition = Vector3.up * (gate.IsLift ? 5.1f : 5.75f);
+        gate.PromptMarker = marker.transform;
+        gate.InteractLabel = way switch
+        {
+            Passage.Ascend => PromptLabels.Ascend,
+            Passage.Descend => PromptLabels.Descend,
+            _ => PromptLabels.Enter,
+        };
+        gate.threads = SanctumLayout.DressGate(gate, at);
     }
+
+    internal void Flash(Vector3 at, bool arriving) => threads?.Flash(at, arriving);
+
+    public override void CanInteract() => threads?.Focus(true);
+    public override void CanNotInteract() => threads?.Focus(false);
 
     public override void Interact()
     {
@@ -1642,6 +1689,7 @@ internal sealed class SilkGate : InteractableBase
         DisableInteraction();
         // 记下收走控制后的 ControlVersion：途中别处（死亡、转场）再收走过控制，EnableInteraction 就不交还（游戏自己的规则）。
         RecordControlVersion();
+        threads?.Pluck();
         mc.StartCoroutine(Sanctum.SilkTravel(this));
     }
 

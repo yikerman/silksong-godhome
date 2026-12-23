@@ -1,5 +1,8 @@
 {
     "LOOM_NAME":  "织忆圣所",
+    "LOOM_TO_HALL":  "忆像长廊",
+    "LOOM_TO_ATRIUM":  "万神殿",
+    "LOOM_TO_SANCTUM":  "返回圣所",
     "MODE_NAME":  "织忆圣所",
     "MODE_DESC":  "与纺络的旧敌再战。所有能力、工具与纹章均已解锁。",
     "BANNER_LOBBY":  "{0}　·　向右穿过丝门，前往忆像长廊。",

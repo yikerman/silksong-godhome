@@ -2102,7 +2102,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         else if (abort == null)
         {
             HeroController hero = HeroController.instance;
-            Sanctum.StandAt(hero, Sanctum.HubAtriumGateX + 2.5f, Sanctum.FloorY);
+            Sanctum.StandAt(hero, Sanctum.HubAtriumGateX, Sanctum.FloorY);
             yield return Wait(1.2f);
             yield return Shots.Capture(Path.Combine(shotDir, "00-hub-gate.jpg"), junk);
             SilkGate? gate = UnityEngine.Object.FindObjectsByType<SilkGate>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).FirstOrDefault(g => g.name == "Gate Hub→Atrium");
@@ -2113,7 +2113,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                 yield return WaitFor(() => !Sanctum.Busy, 6f);
                 yield return Wait(0.6f);
                 float hx = HeroController.instance.transform.position.x;
-                Check("丝门去前厅 / silk gate to the atrium", Mathf.Abs(hx - (Sanctum.AtriumLeft + Sanctum.AtriumGateOffset + 2.5f)) < 2f, $"x={hx:0.0}，前厅 / atrium {Sanctum.AtriumLeft:0.0}..{Sanctum.AtriumRight:0.0}");
+                Check("丝门去前厅 / silk gate to the atrium", Mathf.Abs(hx - (Sanctum.AtriumLeft + Sanctum.AtriumGateOffset + Sanctum.LandingOffset)) < 2f, $"x={hx:0.0}，前厅 / atrium {Sanctum.AtriumLeft:0.0}..{Sanctum.AtriumRight:0.0}");
                 yield return Shots.Capture(Path.Combine(shotDir, "01-atrium-entry.jpg"), junk);
             }
             else
@@ -2133,7 +2133,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                 yield return Wait(1.2f);
                 yield return Shots.Capture(Path.Combine(shotDir, $"{n++:00}-door-{d.Def.Id}.jpg"), junk);
                 bool expectLocked = !ModeController.PantheonUnlocked(d.Def);
-                Check($"门 / door {d.Def.Id}", d.Locked == expectLocked && (d.Interact == null || d.Interact.enabled == !d.Locked),
+                Check($"门 / door {d.Def.Id}", d.Locked == expectLocked && d.Interact != null && d.Interact.enabled == !d.Locked,
                     $"第 {d.Level + 1} 层 / level {d.Level + 1}，x={d.X:0.0}，{(d.Locked ? "封着 / locked" : "开着 / open")}");
             }
         }

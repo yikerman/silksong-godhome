@@ -13,6 +13,7 @@ internal sealed class SanctumBoard : InteractableBase
     private MenuButton? back;
     private Action? close;
     internal int RowCount => rows.Count;
+    public override string InteractLabelDisplay => "LOOM_RECORDS";
     private const int Columns = 3;
     private int RowsPerColumn => Math.Max(1, (entries.Count + Columns - 1) / Columns);
 
@@ -27,16 +28,18 @@ internal sealed class SanctumBoard : InteractableBase
         box.offset = Vector2.up * 2f;
         var marker = new GameObject("Prompt Marker");
         marker.transform.SetParent(go.transform, false);
-        marker.transform.localPosition = Vector3.up * 4.6f;
+        marker.transform.localPosition = Vector3.up * 5.1f;
         var board = go.AddComponent<SanctumBoard>();
         board.PromptMarker = marker.transform;
         board.InteractLabel = PromptLabels.Inspect;
 
-        SanctumLayout.PutBottom(parent, "weave", "weaver_scroll_walls_back_0000_1", x, floor, 1.1f, 0.85f, 0f, new Color(0.48f, 0.48f, 0.55f));
-        SanctumLayout.PutBottom(parent, "weave", "weaver_shrine_statues_0001_1", x, floor, 0.85f, 0.56f, 0f, new Color(0.56f, 0.55f, 0.61f));
+        SanctumLayout.Glow(parent, x, floor + 3.4f, 1.6f, 9f, 12f, SanctumLayout.Gold(0.37f));
+        SanctumLayout.PutBottom(parent, "weave", "furniture__0030_loom_shelf", x, floor - 0.14f, 1.1f, 0.82f, 0.76f, SanctumLayout.Stone);
+        SanctumLayout.PutBottom(parent, "weave", "weaver_scroll_pile_type_02", x, floor, 0.94f, 0.6f, 0.66f, SanctumLayout.Stone);
+        SanctumLayout.PutBottom(parent, "weave", "weaver_shrine_statues_0001_1_short", x, floor - 0.2f, 0.85f, 0.61f, 0.73f, SanctumLayout.Stone);
         for (int i = -1; i <= 1; i++)
             SanctumLayout.Put(parent, "weave", "weaver_heat_lamp_core_anim0000", x + i * 0.75f,
-                floor + 2.4f - Mathf.Abs(i) * 0.35f, 0.7f, 0.48f, 0f, new Color(1f, 0.84f, 0.5f));
+                floor + 3f - Mathf.Abs(i) * 0.27f, 0.7f, 0.48f, 0f, new Color(1f, 0.84f, 0.5f));
     }
 
     public override void Interact()

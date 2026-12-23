@@ -91,7 +91,7 @@ internal static class HallTour
                 yield break;
             }
             Vector3 gp = gate.transform.position;
-            Sanctum.StandAt(hero, gp.x, gp.y - 1.6f);
+            Sanctum.StandAt(hero, gp.x, gp.y);
             yield return new WaitForSecondsRealtime(0.8f);
             gate.Interact();
             yield return new WaitForSecondsRealtime(0.25f);
@@ -191,7 +191,7 @@ internal static class HallTour
             yield return Stand(Sanctum.HubGateX - 4f, f, "hub-gate");
 
             // 2. 丝门 → 长廊下层
-            yield return Travel("Gate Hub→Hall", new Vector2(Sanctum.HallLeft + Sanctum.HallGateOffset + 2.5f, f), "hall-entrance");
+            yield return Travel("Gate Hub→Hall", new Vector2(Sanctum.HallLeft + Sanctum.HallGateOffset + Sanctum.LandingOffset, f), "hall-entrance");
             int n = Sanctum.Statues.Count;
             List<Statue> lower = Sanctum.Statues.Where(s => !s.Upper).ToList();
             List<Statue> upper = Sanctum.Statues.Where(s => s.Upper).ToList();
@@ -208,7 +208,7 @@ internal static class HallTour
             Check(gapHit.collider != null && Mathf.Abs(gapHit.point.y - (u - Sanctum.SlabThick)) < 0.25f,
                 $"右端没有台阶缺口 / no stair gap at the right end: 往上碰到 / hit {(gapHit.collider != null ? gapHit.collider.name : "-")} y={gapHit.point.y:0.0}（楼板底 / slab bottom {u - Sanctum.SlabThick:0.0}）");
             // 3. 升降：下层 → 上层
-            yield return Travel("Lift Up", new Vector2(Sanctum.HallLeft + Sanctum.LiftOffset + Sanctum.LiftLanding, u), "lift-up");
+            yield return Travel("Lift Up", new Vector2(Sanctum.HallLeft + Sanctum.LiftOffset + Sanctum.LandingOffset, u), "lift-up");
             foreach (int i in new[] { 0, upper.Count / 2, upper.Count - 1 }.Distinct())
             {
                 if (i >= 0 && i < upper.Count)
@@ -313,7 +313,7 @@ internal static class HallTour
             }
             // 5. 升降：上层 → 下层
             yield return Stand(Sanctum.HallLeft + Sanctum.LiftOffset + 4f, u, "upper-near-lift");
-            yield return Travel("Lift Down", new Vector2(Sanctum.HallLeft + Sanctum.LiftOffset + Sanctum.LiftLanding, f), "lift-down");
+            yield return Travel("Lift Down", new Vector2(Sanctum.HallLeft + Sanctum.LiftOffset + Sanctum.LandingOffset, f), "lift-down");
 
             // 6. 回程门：每尊雕像、每扇万神殿的门前各一个（打完从 door_dreamReturn 回来，游戏按 bossReturnEntryGate 找它）。
             //    门名能被游戏找到（登记在 TransitionPoint.TransitionPoints）、是门型、不能交互、在雕像左边 2 格 / 门左边。

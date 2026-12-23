@@ -1,5 +1,8 @@
 {
     "LOOM_NAME":  "The Loom of Recollection",
+    "LOOM_TO_HALL":  "Hall of Statues",
+    "LOOM_TO_ATRIUM":  "Pantheons",
+    "LOOM_TO_SANCTUM":  "Sanctum",
     "MODE_NAME":  "Loom of Recollection",
     "MODE_DESC":  "Face the foes of Pharloom once more. All abilities, tools and crests are unlocked.",
     "BANNER_LOBBY":  "{0}   Through the silk gate to the right lies the Hall of Statues.",

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Godhome;
 
-// [Godhome] 圣所里的小动效：发光呼吸、慢转、浮尘、帧动画。都只改自己物体上的渲染器，不碰游戏逻辑。
+// [Godhome] 圣所里的小动效：发光呼吸、慢转、浮尘。都只改自己物体上的渲染器，不碰游戏逻辑。
 
 /// <summary>透明度（可选缩放）按正弦呼吸。</summary>
 internal sealed class SanctumPulse : MonoBehaviour
@@ -55,29 +55,6 @@ internal sealed class SanctumSpin : MonoBehaviour
     internal float DegreesPerSecond = 6f;
 
     private void Update() => transform.Rotate(0f, 0f, DegreesPerSecond * Time.deltaTime);
-}
-
-/// <summary>逐帧换精灵（传送门的丝光）。</summary>
-internal sealed class SanctumFrames : MonoBehaviour
-{
-    internal Sprite[] Frames = System.Array.Empty<Sprite>();
-    internal float Fps = 10f;
-    private SpriteRenderer? sr;
-
-    private void Start() => sr = GetComponent<SpriteRenderer>();
-
-    private void Update()
-    {
-        if (sr == null || Frames.Length == 0)
-        {
-            return;
-        }
-        int i = (int)(Time.time * Fps) % Frames.Length;
-        if (Frames[i] != null)
-        {
-            sr.sprite = Frames[i];
-        }
-    }
 }
 
 /// <summary>

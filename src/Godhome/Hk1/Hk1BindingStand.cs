@@ -10,6 +10,8 @@ internal sealed class Hk1BindingStand : InteractableBase
     private readonly SpriteRenderer?[] marks = new SpriteRenderer?[4];
     private readonly SpriteRenderer?[] seals = new SpriteRenderer?[4];
 
+    public override string InteractLabelDisplay => Hk1Lobby.Active ? base.InteractLabelDisplay : "LOOM_BINDINGS";
+
     internal static void Prepare(GameObject entrance, SpriteRenderer plinth)
     {
         // left1 在 (2, 9)，门内地面 y=5。束缚台在原有记录牌与第一尊雕像之间。
@@ -49,10 +51,13 @@ internal sealed class Hk1BindingStand : InteractableBase
         else if (SanctumArt.Get("weave", "weaver_shrine_statues_0001_1") is Sprite baseSprite)
         {
             stone = stand.Put(baseSprite, "Plinth", 0f, 0f, 4.4f, z: plinthZ);
-            stone.color = new Color(0.56f, 0.55f, 0.61f);
+            stone.color = SanctumLayout.Stone;
+            SanctumLayout.Glow(go.transform, at.x, at.y + 2.8f, 1.55f, 8.4f, 10.2f, new Color(0.48f, 0.69f, 1f, 0.39f));
+            SanctumLayout.Put(go.transform, "weave", "weave_world_loom_runes_0004_5", at.x, at.y + 2.56f,
+                1.12f, 1.04f, 0.77f, SanctumLayout.Silk(0.57f));
         }
         float top = stone != null ? stone.bounds.max.y - go.transform.position.y : 1.25f;
-        marker.transform.localPosition = new Vector3(0f, top + 2f, 0f);
+        marker.transform.localPosition = new Vector3(0f, parent == null ? top + 2f : 5.2f, 0f);
         ModeController.Instance?.StartCoroutine(stand.LoadMarks(stone, top, plinthZ));
     }
 
