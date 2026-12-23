@@ -28,7 +28,12 @@ internal sealed class PantheonRun
     internal int Index { get; set; }
 
     /// <summary>用时：只数战斗中（进场、战斗、判赢后那一小段）没暂停的时间，休息点不算。</summary>
-    internal float Elapsed { get; set; }
+    internal float Elapsed => (float)elapsed;
+
+    // 逐帧用 float 累加，半小时的连战在 60 和 120 帧下能相差近 4 秒。
+    private double elapsed;
+
+    internal void Advance(float seconds) => elapsed += seconds;
 
     /// <summary>受过伤（前作 KnightDamaged）：HeroController.OnTakenDamage。</summary>
     internal bool Damaged { get; set; }

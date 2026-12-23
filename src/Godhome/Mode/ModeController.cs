@@ -565,7 +565,7 @@ internal sealed class ModeController : MonoBehaviour
         // 时钟一帧跳一大截时只算 ClockJumpCap（0.10.9：以前整段都算进去，加载时切窗口一次就多出一两分钟，进了最佳纪录）。
         if (Run != null && State is LoomState.ToFight or LoomState.Fight or LoomState.Won)
         {
-            Run.Elapsed += SteadyDelta;
+            Run.Advance(SteadyDelta);
         }
 
         // 场地：看开战判定；附加场景的控制器迟迟没建好就回大厅（不在没改过的原场景里打）。

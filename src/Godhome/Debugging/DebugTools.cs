@@ -1968,6 +1968,15 @@ internal sealed partial class DebugTools : MonoBehaviour
         {
             yield return WaitFor(() => mc.State == LoomState.Lobby && (hk1 ? Lobby.Ready : Sanctum.Built) && LoomUI.Instance != null && LoomUI.Instance.CoverAlpha < 0.02f, 90f);
             ToolReminderCheck.Run(Check);
+            foreach (int fps in new[] { 60, 120 })
+            {
+                var clock = new PantheonRun(p, Binding.None);
+                for (int frame = 0; frame < 1800 * fps; frame++)
+                {
+                    clock.Advance(1f / fps);
+                }
+                Check("连战计时 / pantheon timer", Math.Abs(clock.Elapsed - 1800f) < 0.001f, $"{fps} fps, {clock.Elapsed:R}s");
+            }
             // 读档后坐在长椅上：先起身（和长廊巡视一样，给长椅 FSM 发 GET UP）。
             float upUntil = Time.unscaledTime + 15f;
             while (Time.unscaledTime < upUntil && HeroController.SilentInstance != null && (PlayerData.instance.atBench || !HeroController.SilentInstance.acceptingInput))
