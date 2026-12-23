@@ -11,6 +11,7 @@ namespace Godhome;
 /// <summary>用丝之歌自己的 WeaverLift 和 Animator 运行一对升降台。仅在圣所场景持有控制器。</summary>
 internal static class SanctumLift
 {
+    internal const float ChargeSeconds = 0.22f;
     private static AsyncOperationHandle<RuntimeAnimatorController> platform;
     private static AsyncOperationHandle<RuntimeAnimatorController> flight;
 
@@ -81,7 +82,7 @@ internal static class SanctumLift
         var group = go.AddComponent<NestedFadeGroup>();
         var driver = Traverse.Create(go.AddComponent<AnimatedFadeGroup>());
         driver.Field("nestedFadeGroup").SetValue(group);
-        driver.Field("maxChangeRate").SetValue(3f);
+        driver.Field("maxChangeRate").SetValue(9f);
         return go.transform;
     }
 
@@ -110,9 +111,9 @@ internal static class SanctumLift
         fields.Field("heroTeleportPoint").SetValue(point);
         fields.Field("heroTeleportObject").SetValue(beam);
         fields.Field("cameraYPos").SetValue(gate.transform.position.y + Sanctum.CamAbove);
-        fields.Field("teleportWait").SetValue(0.1f);
-        fields.Field("teleportDuration").SetValue(0.5f);
-        fields.Field("arriveWait").SetValue(0.5f);
+        fields.Field("teleportWait").SetValue(0.035f);
+        fields.Field("teleportDuration").SetValue(0.25f);
+        fields.Field("arriveWait").SetValue(0.08f);
         fields.Field("chargeActivate").SetValue(Effect(go.transform, LiftPhase.Charge));
         var departure = Effect(go.transform, LiftPhase.Departure);
         departure.GetComponent<LiftEffect>().Slab = slab;
@@ -137,17 +138,61 @@ internal static class SanctumLift
         return go;
     }
 
-    private static readonly AccessTools.FieldRef<WeaverLift, Coroutine> Charge =
-        AccessTools.FieldRefAccess<WeaverLift, Coroutine>("chargeUpRoutine");
-    private static readonly AccessTools.FieldRef<WeaverLift, Coroutine> Transit =
-        AccessTools.FieldRefAccess<WeaverLift, Coroutine>("teleportRoutine");
+    private static readonly Func<WeaverLift, WeaverLift, NestedFadeGroupBase?, IEnumerator> Transport =
+        AccessTools.MethodDelegate<Func<WeaverLift, WeaverLift, NestedFadeGroupBase?, IEnumerator>>(
+            AccessTools.Method(typeof(WeaverLift), "TeleportRoutine"));
 
-    internal static IEnumerator Ride(WeaverLift lift, Func<bool> valid)
+    internal static IEnumerator Ride(SilkGate gate, Func<bool> valid)
     {
-        lift.BeginTransport();
-        while (valid() && lift != null && (Charge(lift) != null || Transit(lift) != null))
+        WeaverLift lift = gate.Driver!;
+        // 原版踏板要站满一秒。圣所已经按键确认，蓄力后直接进入原生升降协程。
+        Animator animator = lift.GetComponent<Animator>();
+        GameObject charge = Traverse.Create(lift).Field("chargeActivate").GetValue<GameObject>();
+        animator.speed = 1f / ChargeSeconds;
+        animator.SetBool("IsCharging", true);
+        charge.SetActive(true);
+        float start = Time.time;
+        while (valid() && Time.time - start < ChargeSeconds)
         {
             yield return null;
+        }
+        if (lift == null)
+        {
+            yield break;
+        }
+        animator.speed = 1f;
+        charge.SetActive(false);
+        if (!valid())
+        {
+            animator.SetBool("IsCharging", false);
+            yield break;
+        }
+        var ride = Transport(lift, gate.OtherEnd!.Driver!, null);
+        var hero = HeroController.instance.GetComponent<tk2dSpriteAnimator>();
+        while (lift != null && ride.MoveNext())
+        {
+            // 原生收势会等整段 Collect Normal 3。只改变当前播放器的速率，保持动画与还权同步。
+            if (ride.Current is WaitForSeconds && hero.CurrentClip is { name: "Collect Normal 3" } clip)
+            {
+                const float recovery = 0.2f;
+                float fps = hero.ClipFps;
+                hero.ClipFps = fps * clip.Duration / recovery;
+                try
+                {
+                    yield return new WaitForSeconds(recovery);
+                }
+                finally
+                {
+                    if (hero != null && hero.CurrentClip == clip)
+                    {
+                        hero.ClipFps = fps;
+                    }
+                }
+            }
+            else
+            {
+                yield return ride.Current;
+            }
         }
     }
 }
@@ -218,9 +263,10 @@ internal sealed class LiftEffect : MonoBehaviour
     {
         float elapsed = Time.time - start;
         bool charging = Phase == LiftPhase.Charge;
+        float age = charging ? elapsed / SanctumLift.ChargeSeconds : elapsed / 0.54f;
         float alpha = charging
-            ? Mathf.SmoothStep(0f, 0.69f, elapsed)
-            : Mathf.SmoothStep(0.82f, 0f, elapsed / 0.47f);
+            ? Mathf.SmoothStep(0f, 0.69f, age)
+            : Mathf.SmoothStep(0.78f, 0f, elapsed / 0.28f);
         if (flash != null)
         {
             flash.color = new Color(1f, 0.94f, 0.73f, alpha);
@@ -229,8 +275,7 @@ internal sealed class LiftEffect : MonoBehaviour
         {
             float lane = Mathf.Sin(i * 8.43f);
             float speed = 0.78f + 0.09f * (i % 6);
-            float age = charging ? (elapsed - 0.037f * i) * speed : elapsed * speed;
-            float u = Mathf.Clamp01(age);
+            float u = Mathf.Clamp01((charging ? age - 0.028f * i : age) * speed);
             float reach = charging ? 1f - u : u * (2f - u);
             float x = lane * (0.7f + reach * 3.62f);
             float y = 0.08f + u * (6.2f - Mathf.Abs(lane) * 2.3f);
@@ -238,7 +283,7 @@ internal sealed class LiftEffect : MonoBehaviour
             spark.transform.localPosition = new Vector3(x, y, -0.33f);
             spark.color = new Color(1f, 0.94f, 0.73f, Mathf.Sin(u * Mathf.PI));
         }
-        if (Phase == LiftPhase.Arrival && elapsed > 1.32f)
+        if (Phase == LiftPhase.Arrival && age > 1.32f)
         {
             gameObject.SetActive(false);
         }

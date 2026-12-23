@@ -1467,7 +1467,7 @@ internal static class Sanctum
                 {
                     hero.FaceLeft();
                 }
-                yield return SanctumLift.Ride(gate.Driver, Valid);
+                yield return SanctumLift.Ride(gate, Valid);
                 yield break;
             }
 
