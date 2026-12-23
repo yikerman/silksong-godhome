@@ -110,7 +110,7 @@ internal static class SanctumLayout
         SanctumMotes m = go.AddComponent<SanctumMotes>();
         m.Area = area;
         m.Z = z;
-        m.Sprite = SanctumArt.Get("core_glows", "lantern_glow_000");
+        m.Sprite = SanctumArt.Get("core_glows", "white_fader_soft");
         m.Tint = tint;
         m.Count = count;
         m.MinSize = min;
@@ -124,7 +124,7 @@ internal static class SanctumLayout
     // ───────────────────────────── 共用的背景 ─────────────────────────────
 
     // 远处的拱廊跨越楼层，近处的梁柱与脚下地板共用一套坐标。
-    internal static void Gallery(Transform t, float left, float right, float f, Color light)
+    private static void Colonnade(Transform t, float left, float right, float f, Color light)
     {
         for (float x = left - 8f; x < right + 14f; x += 15f)
         {
@@ -141,6 +141,12 @@ internal static class SanctumLayout
             Put(t, "weave", "Weaver_shrine_0004_1_understrut_bg_clean", x + 7.5f, f - 1.55f, 0.34f, 0.96f, 1f, StoneDim);
             Put(t, "weave", "Crest_Shrine_0000_1_floor_wide", x + 7.5f, f - 0.49f, 0.25f, 0.98f, 1f, Stone);
         }
+        SanctumMotes.Room(t, left, right, f, light);
+    }
+
+    internal static void Gallery(Transform t, float left, float right, float f, Color light)
+    {
+        Colonnade(t, left, right, f, light);
         foreach (float side in new[] { -1f, 1f })
         {
             float edge = side < 0 ? left : right;
@@ -148,7 +154,6 @@ internal static class SanctumLayout
             PutTop(t, "weave", "Weaver_shrine_0004_1", edge - side * 3.25f, f + 15f, 1.92f, 1.02f, 1.6f, StoneDim, flip: side > 0);
         }
         Edges(t, left, right, f);
-        Motes(t, new Rect(left, f, right - left, 13.6f), 2f, Gold(0.61f), Mathf.RoundToInt((right - left) * 0.57f), 0.085f, 0.19f, 0.34f);
     }
 
     // 前景只掠过脚边和拱顶。负深度会放大视差，不能拿前景柱代替可走边界。
@@ -171,19 +176,21 @@ internal static class SanctumLayout
                     Vary(0.68f, 1.1f), Vary(0.58f, 1.06f), ink, flip: i % 2 == 0);
             }
             Put(t, "web", "deep_nest_webs_0001_Layer-2", canopy - 1.5f, f + 12.2f, 3.1f, 1.25f, -1.59f, StoneDim, flip);
-            Put(t, "core_glows", "black_fader_moon", canopy, f + 14.9f, -2.1f, 7f, 4.1f, new Color(1f, 1f, 1f, 0.67f));
+            // 上下层共用同一场景。檐影只压到楼板下沿，放到角色身后，避免染黑上一层。
+            Put(t, "core_glows", "black_fader_moon", canopy, f + Sanctum.UpperRise - Sanctum.SlabThick, 0.59f,
+                6.7f, 1.03f, new Color(1f, 1f, 1f, 0.73f));
             Put(t, "core_glows", "town_layered_0027_10", x + 3f, f + 0.18f, -1.76f, 5.6f, 1.27f, dust, flip);
             Put(t, "core_glows", "black_fader_moon", x + 2f, f - 1.89f, -3.2f, 6.9f, 1.25f, new Color(1f, 1f, 1f, 0.75f));
             PutTop(t, "weave", "Crest_Shrine_0000_1_floor_wide_broken", x, f - 0.42f, -2.66f, Vary(1.1f, 1.72f), 1.26f, StoneDim, flip);
             if (flip)
             {
-                PutTop(t, "weave", "weaver_lift_deatails_0003_1_short", moss - 1f, f + 1.85f, -4.8f, 0.66f, 0.68f, ink);
+                PutTop(t, "weave", "weaver_lift_deatails_0003_1_short", moss - 1f, f + 1.27f, -4.8f, 0.66f, 0.64f, ink);
                 PutTop(t, "aspid", "Moss_clump_depress_curvy0000", moss + 1.26f, f + 0.41f, -3.3f, 1.11f, 1.12f, ink);
             }
             else
             {
-                PutTop(t, "weave", "_0001_loom_break1", x + 2.4f, f + 1.74f, -4.81f, 0.68f, 0.58f, ink);
-                PutTop(t, "aspid", "grass_01_idle0000", moss - 1.12f, f + 1.31f, -3.2f, 0.88f, 1.06f, ink);
+                PutTop(t, "weave", "_0001_loom_break1", x + 2.4f, f + 1.22f, -4.81f, 0.68f, 0.58f, ink);
+                PutTop(t, "aspid", "grass_01_idle0000", moss - 1.12f, f + 0.87f, -3.2f, 0.83f, 0.91f, ink);
                 PutTop(t, "aspid", "Moss_clump_depress_020000", moss + 0.95f, f + 0.45f, 0.48f, 0.72f, 0.7f, Stone);
             }
         }
@@ -217,14 +224,13 @@ internal static class SanctumLayout
         float ax = Sanctum.AltarX;
 
         Plane(art, "Sky", -60f, f - 40f, Sanctum.AtriumRight + 60f, f + 80f, 45f, new Color(0.027f, 0.035f, 0.072f));
-        Gallery(t, Sanctum.HubLeft, Sanctum.HubRight, f, new Color(0.37f, 0.5f, 0.71f));
+        Colonnade(t, Sanctum.HubLeft, Sanctum.HubRight, f, new Color(0.37f, 0.5f, 0.71f));
+        HubArchitecture.Build(t, f);
         Glow(t, ax, f + 9.2f, 13f, 24f, 26f, Gold(0.35f));
         Downlight(t, ax, f, new Color(0.62f, 0.84f, 0.96f, 0.26f));
         foreach (float x in new[] { 3.8f, 19.5f, 42.5f, 60.1f })
         {
             Put(t, "aspid", "Moss_clump_set", x, f - 1.18f, 2.43f, 0.8f, 1.29f, Stone);
-            PutTop(t, "aspid", "moss_stalac_long_hang_0001_1", x - 0.72f, f + 15.5f, 1.73f, 0.78f, 0.85f, Stone);
-            Put(t, "aspid", "Moss_clump_set2", x, f + 13f, 1.63f, 1.24f, -1.45f, StoneDim);
             Glow(t, x, f + 2.5f, 4.2f, 11f, 15f, new Color(0.29f, 0.55f, 0.43f, 0.39f));
         }
         Put(t, "weave", "weaver_shrine_bg_spires", ax, f + 5.2f, 10f, 2.92f, 3.18f, StoneDim);
@@ -238,7 +244,10 @@ internal static class SanctumLayout
                 1.02f, 1.02f, new Color(0.63f, 0.66f, 0.8f), flip: flip);
             PutBottom(t, "weave", "Weaver_shrine_0004_1_tall_pole_bg_basic", ax + side * 6.8f, f - 1f, 5.65f, 1.45f, 1.52f, Stone);
             Glow(t, x + side * 4.1f, f + 5.7f, 6.8f, 14f, 21f, Silk(0.22f));
-            Archive(t, x + side * 4.05f, f, flip);
+            if (flip)
+            {
+                Archive(t, x + side * 4.05f, f, true);
+            }
 
             float lx = ax + side * 6.85f;
             PutBottom(t, "weave", "junk__0015_weave_lamp", lx, f - 0.27f, 1.5f, 1f, 1f, Stone);
@@ -246,7 +255,6 @@ internal static class SanctumLayout
             Glow(t, lx, ly, 1.61f, 7f, 8.5f, Gold(0.31f));
             Pulse(Glow(t, lx, ly, 1.41f, 2.3f, 2.5f, Gold(0.94f)), 3.6f, 0.76f, 1f, phase: side * 0.26f);
             Put(t, "core_glows", "lantern_glow_000", lx, ly, 1.38f, 0.38f, 0f, Silk(0.93f));
-            PutTop(t, "threads", "Thick_Silk_Vine_ambient", x, f + 16f, -1.5f, 1f, 0.58f, Silk(0.18f), flip: flip);
         }
 
         float cy = f + 9f;
@@ -265,7 +273,7 @@ internal static class SanctumLayout
         Pulse(Glow(t, ax, cy - 0.3f, 4.05f, 4.3f, 4.7f, Gold(0.46f)), 5.6f, 0.38f);
         PutBottom(t, "weave", "weaver_shrine_statues_0001_1", ax, f - 0.67f, 3.6f, 1.13f, 0f, Stone);
         Glow(t, ax, f + 0.63f, 1f, 12.5f, 4.2f, Gold(0.41f));
-        Motes(t, new Rect(ax - 9f, f, 18f, 14f), 4f, Silk(0.6f), 31, 0.065f, 0.17f, 0.27f);
+        Motes(t, new Rect(ax - 4.2f, f + 0.62f, 8.4f, 11.72f), 2.2f, Silk(0.66f), 14, 0.058f, 0.112f, 0.27f);
     }
 
     internal static void Archive(Transform t, float x, float f, bool flip)
@@ -285,6 +293,7 @@ internal static class SanctumLayout
             float floor = f + level * Sanctum.UpperRise;
             Color sky = level == 0 ? new Color(0.28f, 0.57f, 0.61f) : new Color(0.49f, 0.49f, 0.74f);
             Gallery(t, left, right, floor, sky);
+            RoomDetails.Gallery(t, floor, level == 1);
             Pier(t, left + (Sanctum.BoardOffset + Sanctum.LiftOffset) * 0.5f, floor, false);
             Glow(t, left + (Sanctum.BoardOffset + Sanctum.BindingOffset) * 0.5f, floor + 5.8f, 6.6f, 21f, 19f, Gold(0.31f));
             Put(t, "weave", "weaver_shrine_bg_spires", left + (Sanctum.BoardOffset + Sanctum.BindingOffset) * 0.5f, floor + 5.7f,
@@ -312,6 +321,7 @@ internal static class SanctumLayout
                 PutTop(t, "weave", "weaver_lift_deatails_0004_1", x, floor + 14.55f, 3.2f, 0.93f, 0.78f, Stone);
                 Glow(t, x, floor + 8.6f, 5f, 12f, 18f, upper ? Gold(0.24f) : Silk(0.17f));
                 Downlight(t, x, floor, new Color(0.54f, 0.76f, 0.88f, 0.22f));
+                Motes(t, new Rect(x - 2.5f, floor + 1.25f, 5f, 9.9f), 2.2f, Silk(0.57f), 5, 0.061f, 0.102f, 0.32f);
             }
             else
             {

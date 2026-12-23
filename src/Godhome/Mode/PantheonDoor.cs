@@ -195,6 +195,7 @@ internal static class AtriumLayout
                 _ => new Color(0.77f, 0.64f, 0.39f),
             };
             SanctumLayout.Gallery(t, l, r, y, sky);
+            RoomDetails.Atrium(t, y, level);
             if (level < 2)
             {
                 SanctumLayout.Pier(t, center, y, true);
@@ -230,12 +231,14 @@ internal static class AtriumLayout
                 0.71f * s, 1.02f * s, SanctumLayout.Stone, flip: side < 0);
             SanctumLayout.PutBottom(t, "weave", "Crest_Shrine_walls_extra_0001_1_thin_pillar", x + side * (d.Opening / 2f + 0.68f * s),
                 f - 0.28f, 0.84f, 1.08f * s, (ey - f + 0.24f) / 9.17f, stone, flip: side > 0);
+            SanctumLayout.PutTop(t, "weave", "Crest_shrine_corner_shorter_underhang", x + side * 2.46f * s,
+                ey + 0.12f * s, 0.89f, 1.1f * s, 1.24f, stone, flip: side < 0);
         }
         d.BackGlow = SanctumLayout.Glow(t, x, f + 4.3f * s, 1.72f, 13f * s, 17.5f * s, d.Light);
         d.Pulse = SanctumLayout.Pulse(d.BackGlow, 5.9f, 0.8f, phase: x * 0.02f);
         d.Panel = PutH(t, "weave", "power_rune", x, f + 3.26f * s, 1.26f, 4.63f * s, d.Light);
         SanctumLayout.Pulse(d.Panel, 5.9f, 0.72f, phase: x * 0.02f);
-        SanctumLayout.Put(t, "weave", "weaver_arch_details_0000_1", x, ey - 0.19f, 1f, 0.94f * s, 0.98f, stone);
+        SanctumLayout.Put(t, "weave", "loom_arch_tiny_cap", x, ey + 1.04f * s, 0.94f, 1.29f * s, 0.84f, stone);
         SanctumLayout.Put(t, "weave", "weaver_arch_details_0001_1_rod", x, ey, 0.92f, 0.84f * s, 0.82f, stone);
         d.Sill = SanctumLayout.Threshold(t, x, f, d.Opening, d.Light);
         d.Plaque = PutH(t, "core_glows", "white_light_donut_strong", x, ey, 0.81f, 3.9f * s, d.Light);
@@ -251,7 +254,7 @@ internal static class AtriumLayout
             SetStone(t, cx, ey, 0.74f, 0.39f * s, Silver);
             d.Marks[i] = PutMark(t, d, i);
         }
-        float top = ey + 1.98f * s;
+        float top = ey + 1.87f * s;
         d.CoreGlow = PutH(t, "crest", "Crest__0014_hunter_lvl4_equip_glow", x, top, 0.8f, 1.87f * s, SanctumLayout.Gold(0.76f));
         SanctumLayout.Pulse(d.CoreGlow, 3.5f, 0.55f, 1f, 0.04f);
         d.Core = PutH(t, "crest", "Crest__0014_hunter_lvl4", x, top, 0.7f, 1.3f * s, Silver);

@@ -24,8 +24,11 @@ internal static class Sanctum
     private const string RootName = "Godhome Sanctum";
 
     // ── 布局 ──
-    internal const float HubLeft = 0f;
-    internal const float HubRight = 64f;
+    // 锁区外缘是镜头能看见的边沿，墙体占去左右各两格，碰撞面与墙内侧重合。
+    private const float HubWall = 2f;
+    internal const float HubLeft = HubWall;
+    internal const float HubRight = 64f - HubWall;
+    internal const float HubHeight = 13f;
     internal const float HubGateX = 56f;
     internal const float AltarX = 31f;
     internal const float HallLeft = 120f;
@@ -48,7 +51,7 @@ internal static class Sanctum
     internal const float HubAtriumGateX = 8f;
     internal const float AtriumGap = 40f;
     internal const float AtriumWidth = 66f;
-    internal const float AtriumRise = 15f;
+    internal const float AtriumRise = UpperRise;
     internal const float AtriumGateOffset = HallGateOffset;
     internal const float AtriumLiftA = LiftOffset;
     internal const float AtriumLiftB = 57f;
@@ -597,7 +600,7 @@ internal static class Sanctum
         Solid(t, "Hub Floor", HubLeft - 12f, f - 14f, HubRight + 12f, f, fill);
         Solid(t, "Hub Wall L", HubLeft - 12f, f, HubLeft, f + 32f, fill);
         Solid(t, "Hub Wall R", HubRight, f, HubRight + 12f, f + 32f, fill);
-        Solid(t, "Hub Ceiling", HubLeft - 12f, f + 24f, HubRight + 12f, f + 34f, fill);
+        Solid(t, "Hub Ceiling", HubLeft - 12f, f + HubHeight, HubRight + 12f, f + 32f, fill);
         // 长廊
         float l = HallLeft, r = HallRight, u = UpperY;
         Solid(t, "Hall Floor", l - 12f, f - 14f, r + 12f, f, fill);
@@ -639,7 +642,7 @@ internal static class Sanctum
     {
         float f = FloorY;
         // 一层一个镜头。相邻区域在实心楼板内部交界，跳到天花板也不会触发楼上的锁定区。
-        LockFloor("Hub", HubLeft, HubRight, f, 24f);
+        LockFloor("Hub", HubLeft - HubWall, HubRight + HubWall, f, HubHeight + SlabThick);
         LockFloor("Hall", HallLeft, HallRight, f, UpperRise);
         LockFloor("Upper Hall", HallLeft, HallRight, UpperY, 16f);
         LockFloor("Atrium", AtriumLeft, AtriumRight, f, AtriumRise);
