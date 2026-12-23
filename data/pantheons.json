@@ -15,7 +15,7 @@
     {
       "id": "p1",
       "name": { "zh": "针师万神殿", "en": "Pantheon of the Needle" },
-      "desc": { "zh": "初试锋芒的猎者，在这里重温最初的敌手。", "en": "Where a young hunter relives her first foes." },
+      "desc": { "zh": "以织针叩响圣堡之门。", "en": "Strike the gates of the Citadel with your Needle." },
       "emblem": "lace_1",
       "bosses": [
         "moss_mother", "bell_beast", "skull_tyrant", "fourth_chorus", "lace_1", "savage_beastfly",
@@ -27,7 +27,7 @@
     {
       "id": "p2",
       "name": { "zh": "伶人万神殿", "en": "Pantheon of the Performer" },
-      "desc": { "zh": "伶人与狂徒登台，为织忆献上一出出戏。", "en": "Players and zealots take the stage for the Loom." },
+      "desc": { "zh": "谢幕尚早。再舞一曲！", "en": "Too soon for the curtain! One more dance!" },
       "emblem": "trobbio",
       "bosses": [
         "garmond_zaza", "cogwork_dancers", "trobbio", "voltvyrm", "lugoli", "broodmother",
@@ -39,7 +39,7 @@
     {
       "id": "p3",
       "name": { "zh": "歌者万神殿", "en": "Pantheon of the Singer" },
-      "desc": { "zh": "圣堡的歌声里，藏着最难缠的对手。", "en": "Within the Citadel's song wait its fiercest foes." },
+      "desc": { "zh": "循圣歌而上，直至摇篮圣所。", "en": "Follow the hymn up to the Cradle." },
       "emblem": "lace_2",
       "bosses": [
         "second_sentinel", "pinstress", "gurr", "plasmalax", "the_unravelled", "shakra",
@@ -51,7 +51,7 @@
     {
       "id": "p4",
       "name": { "zh": "守望万神殿", "en": "Pantheon of the Watcher" },
-      "desc": { "zh": "守在天涯尽头的强者，静候来者。", "en": "The strong who keep watch at the edges, waiting." },
+      "desc": { "zh": "深渊之中，尚有一缕白丝。", "en": "A single thread of white remains in the Abyss." },
       "emblem": "hunter_queen",
       "bosses": [
         "bell_eater", "lost_garmond", "tormented_trobbio", "palestag", "seth", "captain_blueblood_2",
@@ -63,7 +63,7 @@
     {
       "id": "p5",
       "name": { "zh": "纺络万神殿", "en": "Pantheon of Pharloom" },
-      "desc": { "zh": "纺络的一切记忆，一线不断。", "en": "All of Pharloom's memories, in one unbroken thread." },
+      "desc": { "zh": "纺络的生者与亡者啊，再与我一战。", "en": "Living and dead of Pharloom, face me once more." },
       "emblem": "100_percent",
       "bosses": [
         "moss_mother_duo", "bell_beast", "skull_tyrant_invasion", "fourth_chorus", "lace_1", "savage_beastfly_2",
