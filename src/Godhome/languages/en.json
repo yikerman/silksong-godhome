@@ -46,6 +46,7 @@
     "PAN_LOCKED":  "Conquer the other four Pantheons to break this seal.",
     "PAN_NONE":  "Unconquered",
     "PAN_DONE":  "Victories  {0}   Best  {1}",
+    "PAN_LAST_DEFEAT":  "Last defeat   {0} / {1}   {2}",
     "PAN_COUNT":  "{0} battles in succession",
     "PAN_BOUND_N":  "Bindings  {0}",
     "PAN_KEYS":  "←→ Select   Enter Bind or release   ↓ Challenge   Esc Back",

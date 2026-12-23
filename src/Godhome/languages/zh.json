@@ -46,6 +46,7 @@
     "PAN_LOCKED":  "先通过其余四座万神殿，方能解开此门的封印。",
     "PAN_NONE":  "尚未通过",
     "PAN_DONE":  "通过 {0} 次　最快 {1}",
+    "PAN_LAST_DEFEAT":  "上次止步　{0} / {1}　{2}",
     "PAN_COUNT":  "连战 {0} 场",
     "PAN_BOUND_N":  "束缚　{0}",
     "PAN_KEYS":  "←→ 选择束缚　Enter 施加或解除　↓ 挑战　Esc 返回",

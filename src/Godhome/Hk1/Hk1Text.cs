@@ -37,6 +37,15 @@ internal static class Hk1Text
         t.text = text;
     }
 
+    /// <summary>前作的单行标签也要容纳带战绩的长名称。</summary>
+    internal static void SetFitted(Text t, string text)
+    {
+        Set(t, text);
+        t.resizeTextMaxSize = t.fontSize;
+        t.resizeTextMinSize = Mathf.Min(14, t.fontSize);
+        t.resizeTextForBestFit = true;
+    }
+
     /// <summary>界面里所有“!!表/键!!”的字换成我们的。</summary>
     internal static void FixMissing(Component root)
     {

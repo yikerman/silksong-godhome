@@ -310,8 +310,8 @@ internal static class Hk1Doors
     /// <summary>挑战界面打开时（BossDoorChallengeUI.Setup 后缀）：标题、说明换成本作的；四个束缚的图标换成本作的织针、面具、纹章、丝轴。</summary>
     internal static void DressChallengeUI(BossDoorChallengeUI ui, PantheonDef p)
     {
-        // 前作标题分两行（小字“Pantheon of the”、大字“Master”）；本作的名字是一整句，小字一行写圣所的名字。
-        Hk1Text.Set(ui.titleTextSuper, L.Get("LOOM_NAME"));
+        // 前作把万神殿名拆成两行，这里用空出来的小标题显示上次止步的位置。
+        Hk1Text.SetFitted(ui.titleTextSuper, PantheonMenu.LastDefeatText(p) ?? L.Get("LOOM_NAME"));
         Hk1Text.Set(ui.titleTextMain, p.DisplayName);
         Hk1Text.Set(ui.descriptionText, p.Description);
         DressBindings(ui);

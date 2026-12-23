@@ -151,6 +151,11 @@ internal sealed class ModeController : MonoBehaviour
     /// <summary>最近一次失败（死亡、放弃）的万神殿和原因（自检核对用）。</summary>
     internal string LastPantheonFail { get; private set; } = "";
 
+    // 门前只回顾本次读档以来的实战死亡。休息时 Index 已指向下一战，不能归到那位对手。
+    private readonly Dictionary<PantheonDef, int> lastDefeats = new();
+
+    internal int? LastDefeat(PantheonDef door) => lastDefeats.TryGetValue(door, out int index) ? index : null;
+
     /// <summary>回到门前以后要弹出的结算。</summary>
     private PantheonResult? pendingResult;
 
@@ -731,13 +736,14 @@ internal sealed class ModeController : MonoBehaviour
     }
 
     /// <summary>记一次万神殿完成。只记一次：退出到标题没退成、接着走完离场的，不重复记。</summary>
-    private static void CommitRunClear(PantheonRun run)
+    private void CommitRunClear(PantheonRun run)
     {
         if (run.Assisted || run.ClearCommitted)
         {
             return;
         }
         run.ClearCommitted = true;
+        lastDefeats.Remove(run.Def);
         PantheonRecord rec = GodhomePlugin.Instance.Records.Pantheon(run.Def.Id);
         rec.Attempts++;
         rec.RecordClear(run.Bindings, run.Damaged, run.Elapsed);
@@ -928,6 +934,7 @@ internal sealed class ModeController : MonoBehaviour
         }
         WorkshopBindings = Binding.None;
         lastStatueBoss = null;
+        lastDefeats.Clear();
         Step("hero recovery", heroRecovery.Clear);
         Step("bindings", () => Bindings.Clear("mode reset / 模式重置"));
         Step("snapshot", SaveGuard.Clear);
@@ -2225,6 +2232,10 @@ internal sealed class ModeController : MonoBehaviour
             LastResult = FightResult.Died;
             if (State is LoomState.Fight or LoomState.Won)
             {
+                if (!fightAssisted && Run is { Assisted: false, ClearCommitted: false } run)
+                {
+                    lastDefeats[run.Def] = run.Index;
+                }
                 CountAttempt();
             }
             ShowBanner(L.Get("BANNER_DEATH"), 4f);

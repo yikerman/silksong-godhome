@@ -433,12 +433,9 @@ internal static class StatueChallengeSetupPatch
                     + string.Join(" | ", __instance.GetComponentsInChildren<Text>(true).Select(t => $"{t.name}='{t.text}'")));
             }
             Hk1Text.Set(__instance.bossNameText, b.DisplayName);
-            Hk1Text.Set(__instance.descriptionText, b.Region);
-            string[] records = TierRecordHint.Read(b);
             Text description = __instance.descriptionText;
-            description.resizeTextMaxSize = description.fontSize;
-            description.resizeTextMinSize = Mathf.Min(14, description.fontSize);
-            description.resizeTextForBestFit = true;
+            Hk1Text.SetFitted(description, b.Region);
+            string[] records = TierRecordHint.Read(b);
             BossChallengeUI.ButtonDisplay[] tiers = { __instance.tier1Button, __instance.tier2Button, __instance.tier3Button };
             for (int i = 0; i < tiers.Length; i++)
             {

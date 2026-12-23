@@ -115,6 +115,14 @@ internal static class PantheonMenu
 
     internal static string HintText => hint != null ? hint.text : "";
 
+    internal static string? LastDefeatText(PantheonDef p) =>
+        ModeController.Instance!.LastDefeat(p) is int index
+            ? L.F("PAN_LAST_DEFEAT", index + 1, p.Bosses.Count, p.Bosses[index].DisplayName)
+            : null;
+
+    internal static string Caption(PantheonDef? p) => p == null ? L.Get("HALL_BINDINGS_DESC")
+        : p.Description + "\n" + (LastDefeatText(p) ?? L.F("PAN_COUNT", p.Bosses.Count));
+
     /// <summary>当前选中：0..3 束缚，4 开始，5 返回，-1 没选中面板里的按钮（巡视核对用）。</summary>
     internal static int Selected
     {
@@ -165,7 +173,7 @@ internal static class PantheonMenu
             allBefore = chosen == Binding.All;
             reduced = PantheonResultScreen.ReduceMotion();
             clone.Title!.text = p?.DisplayName ?? L.Get("HALL_BINDINGS");
-            desc!.text = p == null ? L.Get("HALL_BINDINGS_DESC") : p.Description + "\n" + L.F("PAN_COUNT", p.Bosses.Count);
+            desc!.text = Caption(p);
             begin!.gameObject.SetActive(p != null);
             for (int i = 0; i < 4; i++)
                 MenuClone.Link(binds[i]!, back, p == null ? back : begin, binds[(i + 3) % 4], binds[(i + 1) % 4]);

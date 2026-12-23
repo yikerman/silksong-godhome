@@ -653,7 +653,7 @@ internal sealed class LoomUI : MonoBehaviour
         var panel = new Rect((w - pw) / 2f, (RefHeight - ph) / 2f, pw, ph);
         GUI.DrawTexture(panel, panelTex);
         GUI.Label(new Rect(panel.x, panel.y + 18, pw, 56), d?.Def.DisplayName ?? L.Get("HALL_BINDINGS"), titleStyle);
-        GUI.Label(new Rect(panel.x + 40, panel.y + 80, pw - 80, 90), $"<size=24>{d?.Def.Description ?? L.Get("HALL_BINDINGS_DESC")}</size>", rowStyle);
+        GUI.Label(new Rect(panel.x + 40, panel.y + 80, pw - 80, 90), $"<size=24>{PantheonMenu.Caption(d?.Def)}</size>", rowStyle);
         for (int r = 0; r < (d == null ? 4 : 5); r++)
         {
             var rect = new Rect(panel.x + 40, panel.y + 180 + r * 92, pw - 80, 80);
