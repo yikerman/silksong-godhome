@@ -8,7 +8,7 @@ namespace Godhome;
 internal sealed class TierRecordHint : MonoBehaviour, ISelectHandler, IDeselectHandler
 {
     private Text label = null!;
-    private string idle = "";
+    private MenuMotion.Part motion = null!;
     private string focused = "";
 
     internal static string[] Read(BossDef boss)
@@ -34,18 +34,22 @@ internal sealed class TierRecordHint : MonoBehaviour, ISelectHandler, IDeselectH
             : L.F("REC_WINS", wins);
     }
 
-    internal static void Bind(MenuSelectable button, Text target, string record, string prefix = "")
+    internal static void Bind(MenuSelectable button, Text target, string record, MenuMotion.Part motion)
     {
         if (!button.TryGetComponent(out TierRecordHint hint))
         {
             hint = button.gameObject.AddComponent<TierRecordHint>();
         }
         hint.label = target;
-        hint.idle = prefix;
-        hint.focused = record.Length == 0 ? prefix : prefix.Length == 0 ? record : prefix + "   ·   " + record;
+        hint.motion = motion;
+        hint.focused = record;
     }
 
-    public void OnSelect(BaseEventData eventData) => label.text = focused;
+    public void OnSelect(BaseEventData eventData)
+    {
+        label.text = focused;
+        motion.Enter();
+    }
 
-    public void OnDeselect(BaseEventData eventData) => label.text = idle;
+    public void OnDeselect(BaseEventData eventData) => label.text = "";
 }

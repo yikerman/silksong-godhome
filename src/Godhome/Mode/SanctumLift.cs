@@ -4,7 +4,6 @@ using HarmonyLib;
 using TeamCherry.NestedFadeGroup;
 using UnityEngine;
 using UnityEngine.ResourceManagement.AsyncOperations;
-using static Godhome.SanctumLayout;
 
 namespace Godhome;
 
@@ -114,11 +113,11 @@ internal static class SanctumLift
         fields.Field("teleportWait").SetValue(0.035f);
         fields.Field("teleportDuration").SetValue(0.25f);
         fields.Field("arriveWait").SetValue(0.08f);
-        fields.Field("chargeActivate").SetValue(Effect(go.transform, LiftPhase.Charge));
-        var departure = Effect(go.transform, LiftPhase.Departure);
-        departure.GetComponent<LiftEffect>().Slab = slab;
+        fields.Field("chargeActivate").SetValue(TravelEffect.Create(go.transform, TravelPhase.Charge));
+        var departure = TravelEffect.Create(go.transform, TravelPhase.Departure);
+        departure.GetComponent<TravelEffect>().Slab = slab;
         fields.Field("preTeleportActivate").SetValue(departure);
-        fields.Field("arriveActivate").SetValue(Effect(go.transform, LiftPhase.Arrival));
+        fields.Field("arriveActivate").SetValue(TravelEffect.Create(go.transform, TravelPhase.Arrival));
         return lift;
     }
 
@@ -129,13 +128,6 @@ internal static class SanctumLift
         sprite.sprite = SanctumArt.Get("weave", "weaver_lift_travel0000");
         sprite.sortingLayerID = Sanctum.RefLayer;
         sprite.sortingOrder = Sanctum.RefOrder + 1;
-    }
-
-    private static GameObject Effect(Transform parent, LiftPhase phase)
-    {
-        var go = Child(parent, phase.ToString(), active: false);
-        go.AddComponent<LiftEffect>().Phase = phase;
-        return go;
     }
 
     private static readonly Func<WeaverLift, WeaverLift, NestedFadeGroupBase?, IEnumerator> Transport =
@@ -194,107 +186,5 @@ internal static class SanctumLift
                 yield return ride.Current;
             }
         }
-    }
-}
-
-internal enum LiftPhase
-{
-    Charge,
-    Departure,
-    Arrival,
-}
-
-internal sealed class LiftEffect : MonoBehaviour
-{
-    internal LiftPhase Phase;
-    internal Collider2D? Slab;
-    private Collider2D? rider;
-    private SpriteRenderer? flash;
-    private SpriteRenderer[] sparks = Array.Empty<SpriteRenderer>();
-    private float start;
-
-    private void Awake()
-    {
-        Vector3 p = transform.position;
-        float size = Phase == LiftPhase.Charge ? 10f : 47f;
-        flash = Glow(transform, p.x, p.y + 1.26f, -0.21f, size, size * 0.87f, Color.clear);
-        if (Phase != LiftPhase.Departure && SanctumArt.Get("core_glows", "lantern_glow_000") is Sprite spark)
-        {
-            sparks = new SpriteRenderer[Phase == LiftPhase.Charge ? 21 : 32];
-            for (int i = 0; i < sparks.Length; i++)
-            {
-                var dot = new GameObject("Mote");
-                dot.transform.SetParent(transform, false);
-                dot.transform.localScale = Vector3.one * (0.14f + 0.033f * (i % 5));
-                var sr = dot.AddComponent<SpriteRenderer>();
-                sr.sprite = spark;
-                sr.sortingLayerID = Sanctum.RefLayer;
-                sr.sortingOrder = Sanctum.RefOrder + 1;
-                sparks[i] = sr;
-            }
-        }
-    }
-
-    private void OnEnable()
-    {
-        start = Time.time;
-        if (Phase == LiftPhase.Departure)
-        {
-            // WeaverLift 关掉重力后才穿板，落地前重新启用。只忽略乘客与这一块楼板的碰撞。
-            rider = HeroController.instance.GetComponent<Collider2D>();
-            if (Slab != null)
-            {
-                Physics2D.IgnoreCollision(rider, Slab, true);
-            }
-        }
-        else
-        {
-            SanctumAudio.PlayGate(transform.position, isLift: true, landing: Phase == LiftPhase.Arrival);
-        }
-        Paint();
-    }
-
-    private void Update()
-    {
-        Paint();
-    }
-
-    private void Paint()
-    {
-        float elapsed = Time.time - start;
-        bool charging = Phase == LiftPhase.Charge;
-        float age = charging ? elapsed / SanctumLift.ChargeSeconds : elapsed / 0.54f;
-        float alpha = charging
-            ? Mathf.SmoothStep(0f, 0.69f, age)
-            : Mathf.SmoothStep(0.78f, 0f, elapsed / 0.28f);
-        if (flash != null)
-        {
-            flash.color = new Color(1f, 0.94f, 0.73f, alpha);
-        }
-        for (int i = 0; i < sparks.Length; i++)
-        {
-            float lane = Mathf.Sin(i * 8.43f);
-            float speed = 0.78f + 0.09f * (i % 6);
-            float u = Mathf.Clamp01((charging ? age - 0.028f * i : age) * speed);
-            float reach = charging ? 1f - u : u * (2f - u);
-            float x = lane * (0.7f + reach * 3.62f);
-            float y = 0.08f + u * (6.2f - Mathf.Abs(lane) * 2.3f);
-            SpriteRenderer spark = sparks[i];
-            spark.transform.localPosition = new Vector3(x, y, -0.33f);
-            spark.color = new Color(1f, 0.94f, 0.73f, Mathf.Sin(u * Mathf.PI));
-        }
-        if (Phase == LiftPhase.Arrival && age > 1.32f)
-        {
-            gameObject.SetActive(false);
-        }
-    }
-
-    private void OnDisable()
-    {
-        if (rider != null && Slab != null)
-        {
-            Physics2D.IgnoreCollision(rider, Slab, false);
-        }
-        rider = null;
     }
 }

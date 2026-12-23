@@ -17,6 +17,7 @@ internal sealed class PantheonDoor : MonoBehaviour
     internal PantheonDoorInteract? Interact;
     internal SpriteRenderer? Panel;
     internal SpriteRenderer? BackGlow;
+    internal SanctumPulse? Pulse;
     internal SpriteRenderer? Emblem;
     internal SpriteRenderer? Plaque;
     internal SpriteRenderer? Core;
@@ -57,6 +58,17 @@ internal sealed class PantheonDoor : MonoBehaviour
 internal sealed class PantheonDoorInteract : InteractableBase
 {
     internal PantheonDoor Door = null!;
+
+    public override void CanInteract() => Focus(true);
+    public override void CanNotInteract() => Focus(false);
+
+    private void Focus(bool on)
+    {
+        if (Door.Pulse != null)
+        {
+            Door.Pulse.Focused = on && !Door.Locked;
+        }
+    }
 
     public override void Interact()
     {
@@ -220,7 +232,7 @@ internal static class AtriumLayout
                 f - 0.28f, 0.84f, 1.08f * s, (ey - f + 0.24f) / 9.17f, stone, flip: side > 0);
         }
         d.BackGlow = SanctumLayout.Glow(t, x, f + 4.3f * s, 1.72f, 13f * s, 17.5f * s, d.Light);
-        SanctumLayout.Pulse(d.BackGlow, 5.9f, 0.8f, phase: x * 0.02f);
+        d.Pulse = SanctumLayout.Pulse(d.BackGlow, 5.9f, 0.8f, phase: x * 0.02f);
         d.Panel = PutH(t, "weave", "power_rune", x, f + 3.26f * s, 1.26f, 4.63f * s, d.Light);
         SanctumLayout.Pulse(d.Panel, 5.9f, 0.72f, phase: x * 0.02f);
         SanctumLayout.Put(t, "weave", "weaver_arch_details_0000_1", x, ey - 0.19f, 1f, 0.94f * s, 0.98f, stone);

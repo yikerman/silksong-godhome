@@ -265,8 +265,7 @@ internal static class HallTour
                     string fl = SanctumLayout.LeverFrame(lever);
                     Check(IsLeverFrame(fl, 1, 6), $"拉杆往左倒 / lever falls left: {fl}");
                     yield return Shot($"lever-swing-left-{lever.Def.Id}");
-                    // 换像动画：抖 0.6 秒、沉 0.7 秒、升 0.85 秒。沉到一半截一张，升完再截一张。
-                    yield return new WaitForSecondsRealtime(0.8f);
+                    yield return new WaitForSeconds(0.3f);
                     yield return Shot($"lever-sinking-{lever.Def.Id}");
                     until = Time.unscaledTime + 6f;
                     while (Time.unscaledTime < until && lever.Swapping)

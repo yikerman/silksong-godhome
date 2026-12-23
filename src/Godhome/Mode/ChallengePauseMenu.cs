@@ -66,6 +66,12 @@ internal sealed class ChallengePauseMenu : MonoBehaviour
         }
         retry = Button("Godhome Retry", controls, () => Ask(PauseChoice.Retry), Resume);
         abandon = Button("Godhome Abandon", controls, () => Ask(PauseChoice.Abandon), Resume);
+        foreach (var row in new[] { retry, abandon })
+        {
+            var label = row.GetComponentInChildren<Text>(true);
+            row.gameObject.AddComponent<MenuMotion>().Add(label.rectTransform, Vector2.down * 12f,
+                button: row.gameObject, emphasis: 0.06f, initialAlpha: 0.8f);
+        }
         retry.transform.SetSiblingIndex(resume.transform.GetSiblingIndex() + 1);
         abandon.transform.SetSiblingIndex(options.transform.GetSiblingIndex() + 1);
         var size = ((RectTransform)resume.transform).sizeDelta;
@@ -93,6 +99,12 @@ internal sealed class ChallengePauseMenu : MonoBehaviour
         MenuClone.Link(confirm, cancel, cancel, cancel, cancel);
         cancel.gameObject.SetActive(true);
         confirm.gameObject.SetActive(true);
+        var motion = prompt.AddComponent<MenuMotion>();
+        // 确认框不等待淡入，操作与后果从第一帧起就要能看清。
+        motion.Add(question.rectTransform, Vector2.up * 16f, initialAlpha: 0.78f);
+        motion.Add(consequence.rectTransform, Vector2.up * 10f, initialAlpha: 0.78f);
+        motion.Add(cancel.GetComponentInChildren<Text>(true).rectTransform, Vector2.right * 16f, button: cancel.gameObject, emphasis: 0.06f, initialAlpha: 1f);
+        motion.Add(confirm.GetComponentInChildren<Text>(true).rectTransform, Vector2.left * 16f, button: confirm.gameObject, emphasis: 0.06f, initialAlpha: 1f);
     }
 
     internal void Refresh(ModeController mode)

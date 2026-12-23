@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -29,6 +28,12 @@ internal static class PantheonResultScreen
     private static Image? core;
     private static Image? coreGlow;
     private static Image? radiance;
+    private static MenuMotion.Part? crestMotion;
+    private static MenuMotion.Part? glowMotion;
+    private static MenuMotion.Part? summaryMotion;
+    private static MenuMotion.Part? timerMotion;
+    private static MenuMotion.Part? hitlessMotion;
+    private static MenuMotion.Part? keyMotion;
     private static Text? crestFallback;
     private static Text? summary;
     private static Text? timer;
@@ -57,7 +62,7 @@ internal static class PantheonResultScreen
 
     internal static string Note { get; private set; } = "";
 
-    internal static string TimerText => timer != null ? timer.text : "";
+    internal static string TimerText => timer != null ? timer.text.TrimEnd('\n') : "";
 
     /// <summary>巡视用：在等按键时当作按了一下。</summary>
     internal static bool ContinueForTest { get; set; }
@@ -142,7 +147,7 @@ internal static class PantheonResultScreen
     /// <summary>自检读取面板实际显示的图和丝封，防止数据正确但界面仍用固定图标。</summary>
     internal static Sprite? ShownCrest => core != null && core.enabled ? core.sprite : null;
 
-    internal static bool ShownHitless => hitless != null && hitless.text.Length > 0 && hitless.color.a > 0.99f;
+    internal static bool ShownHitless => hitless != null && !string.IsNullOrWhiteSpace(hitless.text) && hitless.color.a > 0.99f;
 
     internal static Binding ShownBindings
     {
@@ -216,6 +221,8 @@ internal static class PantheonResultScreen
         private readonly Image icon;
         private readonly Image seal;
         private readonly Image glow;
+        private readonly MenuMotion.Part iconMotion;
+        private readonly MenuMotion.Part sealMotion;
 
         internal Slot(Transform root, int layer, int i)
         {
@@ -224,6 +231,11 @@ internal static class PantheonResultScreen
             glow = MenuClone.AddImage(root, name + " Glow", pos, new Vector2(306f, 306f), layer);
             icon = MenuClone.AddImage(root, name, pos, new Vector2(174f, 174f), layer);
             seal = MenuClone.AddImage(root, name + " Seal", pos, new Vector2(204f, 220f), layer);
+            Vector2 offset = -pos.normalized * 46f;
+            float delay = 0.05f + i / 2 * 0.046f;
+            iconMotion = clone.Motion.Add(icon.rectTransform, offset, delay, 0.74f);
+            sealMotion = clone.Motion.Add(seal.rectTransform, offset, delay);
+            clone.Motion.Add(glow.rectTransform, offset, delay);
         }
 
         internal void Set(PantheonResult r, Binding b, Sprite? sprite, Sprite? silk, Sprite? light)
@@ -235,6 +247,12 @@ internal static class PantheonResultScreen
         }
 
         internal bool Sealed => seal != null && seal.enabled && seal.color.a > 0.99f;
+
+        internal void Strike()
+        {
+            iconMotion.Pulse(-0.13f);
+            sealMotion.Pulse(0.48f);
+        }
 
         internal void Reveal(float progress)
         {
@@ -288,33 +306,11 @@ internal static class PantheonResultScreen
         }
     }
 
-    [DllImport("user32.dll", ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern int SystemParametersInfoW(uint action, uint param, out int value, uint flags);
-
-    /// <summary>Windows 设置里关掉了“动画效果”：不逐个点亮，直接显示结果，展示时间不变。</summary>
-    internal static bool ReduceMotion()
-    {
-        if (Application.platform != RuntimePlatform.WindowsPlayer)
-        {
-            return false;
-        }
-        try
-        {
-            const uint SpiGetClientAreaAnimation = 0x1042;
-            return SystemParametersInfoW(SpiGetClientAreaAnimation, 0, out int enabled, 0) != 0 && enabled == 0;
-        }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
-        {
-            return false;
-        }
-    }
-
     private static IEnumerator Sequence(PantheonResult r, int id)
     {
         // 纹章随原生面板淡入。只让本局选中的锁逐个显色，空位不占时间，不移动图标或震动镜头。
         const float lead = 0.35f, interval = 0.26f, fade = 0.22f;
-        bool reduced = ReduceMotion();
+        bool reduced = clone.Motion.Reduced;
         float finish = lead + r.BindingCount * interval;
         float previous = -1f;
         float elapsed = 0f;
@@ -332,6 +328,7 @@ internal static class PantheonResultScreen
                 {
                     if (!reduced && previous < start)
                     {
+                        slots[i].Strike();
                         MenuClone.Sound(0);
                     }
                     slots[i].Reveal(Fade((t - start) / fade));
@@ -344,6 +341,15 @@ internal static class PantheonResultScreen
                 if (previous < finish)
                 {
                     MenuClone.Sound(1);
+                    crestMotion!.Pulse(0.16f);
+                    glowMotion!.Pulse(0.65f);
+                    summaryMotion!.Enter();
+                    timerMotion!.Enter(0.045f);
+                    hitlessMotion!.Enter(0.11f);
+                    if (!reduced && !r.Assisted && !r.Practice && (!r.Damaged || r.Bindings == Binding.All))
+                    {
+                        CameraFeedback.Shake(global::GlobalSettings.Camera.TinyShake, clone.Root!);
+                    }
                 }
                 float alpha = t >= finish + fade ? 1f : Fade((t - finish) / fade);
                 summary!.color = WithAlpha(r.Bindings == Binding.None ? Silver : Gold, alpha);
@@ -372,6 +378,7 @@ internal static class PantheonResultScreen
             yield break;
         }
         keyHint!.color = WithAlpha(Silver, 0.62f);
+        keyMotion!.Enter();
         Waiting = true;
         yield return null;
         while (Alive(id) && !ContinuePressed())
@@ -498,6 +505,7 @@ internal static class PantheonResultScreen
         clone.Destroy(why);
         Array.Clear(slots, 0, slots.Length);
         core = coreGlow = radiance = null;
+        crestMotion = glowMotion = summaryMotion = timerMotion = hitlessMotion = keyMotion = null;
         crestFallback = summary = timer = hitless = keyHint = null;
     }
 
@@ -527,6 +535,14 @@ internal static class PantheonResultScreen
         timer = MenuClone.CloneText(title, root, "Timer", new Vector2(0f, -308f), new Vector2(900f, 128f), 84, TextAnchor.MiddleCenter);
         hitless = MenuClone.CloneText(title, root, "Hitless", new Vector2(0f, -415f), new Vector2(900f, 110f), 76, TextAnchor.MiddleCenter);
         keyHint = MenuClone.CloneText(descTpl, root, "Key Hint", new Vector2(0f, -515f), new Vector2(1400f, 70f), 32, TextAnchor.MiddleCenter);
+        var motion = clone.Motion;
+        crestMotion = motion.Add(core.rectTransform, Vector2.zero, scale: 1.36f);
+        glowMotion = motion.Add(coreGlow.rectTransform, Vector2.zero, scale: 0.65f);
+        motion.Add(crestFallback.rectTransform, Vector2.up * 14f);
+        summaryMotion = motion.Add(summary.rectTransform, Vector2.down * 14f);
+        timerMotion = motion.Add(timer.rectTransform, Vector2.down * 18f, scale: 1.08f);
+        hitlessMotion = motion.Add(hitless.rectTransform, Vector2.zero, scale: 1.34f);
+        keyMotion = motion.Add(keyHint.rectTransform, Vector2.down * 15f);
         content.gameObject.SetActive(false);
         if (controls != null)
         {

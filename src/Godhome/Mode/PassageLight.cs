@@ -12,6 +12,17 @@ internal sealed class PassageLight : MonoBehaviour
     private float open;
     private float charge;
     private bool near;
+    private GameObject? arrival;
+
+    internal void Arrive(Vector2 target)
+    {
+        if (arrival == null)
+        {
+            arrival = TravelEffect.Create(transform, TravelPhase.DoorArrival);
+            arrival.transform.position = target;
+        }
+        arrival.SetActive(true);
+    }
     internal bool Charging { get; set; }
 
     internal void Focus(bool value) => near = value;
@@ -138,7 +149,7 @@ internal sealed class PassageLight : MonoBehaviour
             return;
         }
         open = Mathf.MoveTowards(open, target, Time.deltaTime * 2.95f);
-        charge = Mathf.MoveTowards(charge, power, Time.deltaTime * 2.5f);
+        charge = Mathf.MoveTowards(charge, power, Time.deltaTime * (Charging ? 6.25f : 2.5f));
         Apply();
     }
 

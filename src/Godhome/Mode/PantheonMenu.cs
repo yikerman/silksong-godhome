@@ -80,6 +80,10 @@ internal static class PantheonMenu
     private static readonly Image?[] icons = new Image?[4];
     private static readonly Image?[] seals = new Image?[4];
     private static readonly Image?[] glows = new Image?[4];
+    private static readonly MenuMotion.Part?[] tokens = new MenuMotion.Part?[4];
+    private static readonly MenuMotion.Part?[] silk = new MenuMotion.Part?[4];
+    private static readonly float[] strikes = new float[4];
+    private static MenuMotion.Part? hintMotion;
     private static readonly Text?[] names = new Text?[4];
     private static Text? desc;
     private static Text? hint;
@@ -88,13 +92,11 @@ internal static class PantheonMenu
     private static MenuButton? back;
 
     private static Binding chosen;
-    private static bool allBefore;
     private static PantheonDef? def;
     private static PantheonRecord? record;
     private static Action? onBegin;
     private static Action? onCancel;
     private static Action<Binding>? onChanged;
-    private static bool reduced;
 
     internal static bool Open => clone.Open;
 
@@ -166,8 +168,6 @@ internal static class PantheonMenu
             onCancel = cancelCb;
             onChanged = changed;
             chosen = initial & Binding.All;
-            allBefore = chosen == Binding.All;
-            reduced = PantheonResultScreen.ReduceMotion();
             clone.Title!.text = p?.DisplayName ?? L.Get("HALL_BINDINGS");
             desc!.text = Caption(p);
             begin!.gameObject.SetActive(p != null);
@@ -188,6 +188,7 @@ internal static class PantheonMenu
                 SetSprite(icons[i], Icons[i].Atlas, Icons[i].Sprite);
                 SetSprite(seals[i], IconAtlas, SealSprite);
                 SetSprite(glows[i], IconAtlas, GlowSprite);
+                strikes[i] = float.NegativeInfinity;
             }
             Refresh();
             hint!.text = "";
@@ -243,22 +244,20 @@ internal static class PantheonMenu
             return;
         }
         UpdateHint(sel);
-        float dt = Time.unscaledDeltaTime;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < glows.Length; i++)
         {
-            Image? s = seals[i];
-            if (s != null && s.rectTransform.localScale.x > 1.001f)
+            if (glows[i] is not { } glow || !glow.enabled)
             {
-                float k = Mathf.MoveTowards(s.rectTransform.localScale.x, 1f, dt * 2.5f);
-                s.rectTransform.localScale = new Vector3(k, k, 1f);
+                continue;
             }
-            Image? g = glows[i];
-            if (!reduced && g != null && g.enabled && g.gameObject.activeSelf)
-            {
-                Color c = g.color;
-                c.a = 0.55f + 0.25f * Mathf.Sin(Time.unscaledTime * 3f + i * 0.6f);
-                g.color = c;
-            }
+            float t = Time.unscaledTime - strikes[i];
+            float burst = t < 0f ? 0f : 1f - Mathf.Clamp01(t / 0.35f);
+            float focus = tokens[i]?.Focus ?? 0f;
+            bool all = chosen == Binding.All;
+            Color light = (chosen & Order[i]) != 0 ? Gold : new Color(0.68f, 0.85f, 1f);
+            float steady = all ? (clone.Motion.Reduced ? 0.66f : 0.58f + 0.11f * Mathf.Sin(Time.unscaledTime * 3f + i * 0.6f)) : 0f;
+            light.a = Mathf.Clamp01(steady + focus * 0.18f + burst * burst * 0.8f);
+            glow.color = light;
         }
     }
 
@@ -296,6 +295,7 @@ internal static class PantheonMenu
         if (hint.text != text)
         {
             hint.text = text;
+            hintMotion?.Enter();
         }
     }
 
@@ -308,31 +308,29 @@ internal static class PantheonMenu
         }
         chosen ^= Order[i];
         onChanged?.Invoke(chosen);
-        if (reduced)
+        if (clone.Motion.Reduced)
         {
-            allBefore = chosen == Binding.All;
             Refresh();
             return;
         }
         bool on = (chosen & Order[i]) != 0;
-        if (seals[i] != null && on)
-        {
-            seals[i]!.rectTransform.localScale = new Vector3(1.45f, 1.45f, 1f);
-        }
-        MenuClone.Shake(false);
         bool all = chosen == Binding.All;
-        if (all && !allBefore)
+        float now = Time.unscaledTime;
+        CameraFeedback.Shake(all ? global::GlobalSettings.Camera.AverageShakeQuick : global::GlobalSettings.Camera.TinyShake, binds[i]!, vibrate: true);
+        for (int k = 0; k < binds.Length; k++)
         {
-            MenuClone.Shake(true);
-            for (int k = 0; k < 4; k++)
+            if (k != i && !all)
             {
-                if (seals[k] != null)
-                {
-                    seals[k]!.rectTransform.localScale = new Vector3(1.3f, 1.3f, 1f);
-                }
+                continue;
+            }
+            float delay = Mathf.Abs(i - k) * 0.038f;
+            strikes[k] = now + delay;
+            tokens[k]?.Pulse(on ? -0.13f : 0.18f, delay);
+            if (on)
+            {
+                silk[k]?.Pulse(k == i ? 0.48f : 0.26f, delay);
             }
         }
-        allBefore = all;
         Refresh();
         GodhomePlugin.Log.LogInfo($"[Godhome] 束缚 / binding {Order[i]} {(on ? "套上 / on" : "解开 / off")}：{Bindings.Describe(chosen)}");
     }
@@ -354,8 +352,8 @@ internal static class PantheonMenu
             }
             if (glows[i] != null)
             {
-                glows[i]!.gameObject.SetActive(all && glows[i]!.sprite != null);
-                glows[i]!.color = new Color(Gold.r, Gold.g, Gold.b, 0.7f);
+                glows[i]!.gameObject.SetActive(glows[i]!.sprite != null);
+                glows[i]!.color = all ? new Color(Gold.r, Gold.g, Gold.b, 0.66f) : Color.clear;
             }
         }
     }
@@ -409,7 +407,7 @@ internal static class PantheonMenu
 
     // ───────────────────────────── 图集、销毁 ─────────────────────────────
 
-    /// <summary>图标是大厅借来的图集精灵：关面板、离开大厅前解开（见 ChallengeMenu.UnbindIcons）。</summary>
+    /// <summary>图标是大厅借来的图集精灵：关面板、离开大厅前解开。</summary>
     private static void Unbind()
     {
         onChanged = null;
@@ -451,9 +449,11 @@ internal static class PantheonMenu
             seals[i] = null;
             glows[i] = null;
             names[i] = null;
+            tokens[i] = silk[i] = null;
         }
         desc = null;
         hint = null;
+        hintMotion = null;
         beginText = null;
         begin = null;
         back = null;
@@ -505,6 +505,12 @@ internal static class PantheonMenu
         desc = MenuClone.CloneText(descTpl, go.transform, "Description", new Vector2(0f, 330f), new Vector2(1900f, 170f), 40, TextAnchor.UpperCenter);
         hint = MenuClone.CloneText(descTpl, go.transform, "Hint", new Vector2(0f, -235f), new Vector2(2000f, 80f), 34, TextAnchor.MiddleCenter);
         hint.color = new Color(0.86f, 0.86f, 0.88f, 1f);
+        clone.Motion.Add(desc.rectTransform, Vector2.down * 16f, 0.03f);
+        hintMotion = clone.Motion.Add(hint.rectTransform, Vector2.down * 12f);
+        if (beginText != null)
+        {
+            clone.Motion.Add(beginText.rectTransform, Vector2.down * 22f, 0.09f, button: bg, emphasis: 0.055f);
+        }
         // 原来的三个大按钮不要了（模板已经复制过）。
         content!.gameObject.SetActive(false);
         MenuClone.Link(begin, binds[0], back);
@@ -596,6 +602,18 @@ internal static class PantheonMenu
         }
         MenuClone.Unlocalize(b.transform);
         names[i] = name;
+        var offset = new Vector2(-0.055f * RowX[i], -32f);
+        float delay = 0.036f * i;
+        if (icon != null)
+        {
+            tokens[i] = clone.Motion.Add(icon.rectTransform, offset, delay, 0.79f, b, 0.105f);
+        }
+        silk[i] = clone.Motion.Add(seal.rectTransform, offset, delay, 0.79f, b, 0.105f);
+        clone.Motion.Add(glow.rectTransform, offset, delay, 0.79f, b, 0.105f);
+        if (name != null)
+        {
+            clone.Motion.Add(name.rectTransform, Vector2.down * 18f, delay + 0.03f);
+        }
         MenuButton mb = b.GetComponent<MenuButton>();
         // 套上 / 解开以后按钮不失去焦点（前作的束缚按钮也是这样）：游戏的 MenuButton 只有 Activate 类型确认后不取消选中。
         mb.buttonType = MenuButton.MenuButtonType.Activate;

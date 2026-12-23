@@ -16,6 +16,8 @@ internal sealed class SanctumPulse : MonoBehaviour
     private SpriteRenderer? sr;
     private Color baseColor;
     private Vector3 baseScale;
+    private float focus;
+    internal bool Focused { get; set; }
 
     private void Start()
     {
@@ -30,7 +32,8 @@ internal sealed class SanctumPulse : MonoBehaviour
         if (sr != null)
         {
             Color c = baseColor;
-            c.a = baseColor.a * Mathf.Lerp(MinAlpha, MaxAlpha, k);
+            focus = Mathf.MoveTowards(focus, Focused ? 1f : 0f, Time.deltaTime * (Focused ? 5.5f : 3f));
+            c.a = baseColor.a * Mathf.Lerp(MinAlpha, MaxAlpha, k) + Mathf.SmoothStep(0f, 0.19f, focus);
             sr.color = c;
         }
         if (ScaleAmp > 0f)

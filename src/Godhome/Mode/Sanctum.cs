@@ -1439,6 +1439,7 @@ internal static class Sanctum
             }
 
             gate.Light.Charging = true;
+            CameraFeedback.Shake(global::GlobalSettings.Camera.TinyShake, gate);
             SanctumAudio.PlayGate(hero.transform.position, gate.IsLift);
             yield return WaitUnpaused(0.16f, Valid);
             if (!Valid())
@@ -1473,6 +1474,7 @@ internal static class Sanctum
             }
             LoomUI.Instance?.FadeCover(0f, 0.4f);
             covered = false;
+            gate.Light.Arrive(gate.Target);
             yield return WaitUnpaused(0.27f, Valid);
         }
         finally
@@ -1722,6 +1724,7 @@ internal sealed class Statue : MonoBehaviour
     internal bool Upper;
     internal SpriteRenderer? Figure;
     internal SpriteRenderer? Aura;
+    internal SanctumPulse? Light;
     internal SpriteRenderer? Halo;
     internal float FigureBase;
     internal readonly SpriteRenderer?[] Marks = new SpriteRenderer?[3];
@@ -1802,6 +1805,17 @@ internal sealed class Statue : MonoBehaviour
 internal sealed class StatueInteract : InteractableBase
 {
     internal Statue Statue = null!;
+
+    public override void CanInteract() => Focus(true);
+    public override void CanNotInteract() => Focus(false);
+
+    private void Focus(bool on)
+    {
+        if (Statue.Light != null)
+        {
+            Statue.Light.Focused = on;
+        }
+    }
 
     public override void Interact()
     {

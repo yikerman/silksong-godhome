@@ -10,11 +10,8 @@ using Object = UnityEngine.Object;
 namespace Godhome;
 
 /// <summary>
-/// [Godhome] 复制一份游戏主菜单的“模式选择”界面（UIManager.playModeMenuScreen），给万神殿的挑战面板和结算用。
-/// 做法和雕像的挑战面板（ChallengeMenu）一样，见那边的说明：复制品挂在 UICanvas 下，去掉会开新游戏、改菜单状态的组件；
-/// 淡入淡出照 UIManager.ShowMenu / HideMenu 的步骤和速度，由我们自己的协程做；背后自己一份暗幕；
-/// 界面输入（acceptingInput、sendNavigationEvents、allowMouseInput）打开前记一份，关的时候只还原“还是我们写的值”的位。
-/// 一个实例管一份复制品；同一时间只开一个（调用方保证）。
+/// 雕像、万神殿、战绩和结算共用游戏的模式选择模板，各自保留独立的界面副本。
+/// 同一时间只允许一个面板接管输入。关闭时只还原仍由该面板控制的输入选项。
 /// </summary>
 internal sealed class MenuClone
 {
@@ -48,6 +45,8 @@ internal sealed class MenuClone
     internal CanvasGroup? Group { get; private set; }
 
     internal Text? Title { get; private set; }
+
+    internal MenuMotion Motion { get; private set; } = null!;
 
     internal Phase State { get; private set; }
 
@@ -120,9 +119,15 @@ internal sealed class MenuClone
                 throw new InvalidOperationException($"界面结构和预期不一样 / unexpected layout: screen={ms != null} group={cg != null} title={tt != null}");
             }
             MakeDimmer(go, ui);
+            Motion = go.AddComponent<MenuMotion>();
+            Motion.Add(tt.rectTransform, Vector2.up * 26f, scale: 1.025f);
             if (!customize(go, ms))
             {
                 throw new InvalidOperationException("搭界面失败 / customize failed");
+            }
+            if (ms.backButton != null && ms.backButton.transform.Find("Text") is RectTransform back)
+            {
+                Motion.Add(back, Vector2.down * 14f, 0.07f, button: ms.backButton.gameObject, emphasis: 0.05f, initialAlpha: 0.6f);
             }
             Root = go;
             Screen = ms;
@@ -184,6 +189,7 @@ internal sealed class MenuClone
                 SetInput(false);
             }
             lastSel = null;
+            lostFrames = 0;
             Group.alpha = 0f;
             Group.interactable = false;
             Root.SetActive(true);
@@ -572,6 +578,7 @@ internal sealed class MenuClone
         Screen = null;
         Group = null;
         Title = null;
+        Motion = null!;
         lastSel = null;
     }
 
@@ -711,24 +718,6 @@ internal sealed class MenuClone
         }
         go.SetActive(true);
         return t;
-    }
-
-    /// <summary>镜头震动（丝之歌的做法：GlobalSettings.Camera 里的震动配置交给主镜头的震动管理器）。出错只记日志。</summary>
-    internal static void Shake(bool big)
-    {
-        try
-        {
-            CameraShakeProfile p = big ? global::GlobalSettings.Camera.AverageShake : global::GlobalSettings.Camera.EnemyKillShake;
-            CameraManagerReference m = global::GlobalSettings.Camera.MainCameraShakeManager;
-            if (p != null && m != null && ModeController.Instance != null)
-            {
-                m.DoShake(p, ModeController.Instance, doFreeze: false, vibrate: true, sendWorldForce: false);
-            }
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 镜头震动出错 / camera shake failed: {e.Message}");
-        }
     }
 
     /// <summary>菜单音效（游戏的 MenuAudioController：选中、确认、取消）。</summary>

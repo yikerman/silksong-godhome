@@ -70,7 +70,7 @@ internal static class SanctumLayout
 
     private static T? With<T>(SpriteRenderer? sr) where T : Component => sr != null ? sr.gameObject.AddComponent<T>() : null;
 
-    internal static void Pulse(SpriteRenderer? sr, float period, float min = 0.6f, float max = 1f, float scaleAmp = 0f, float phase = 0f)
+    internal static SanctumPulse? Pulse(SpriteRenderer? sr, float period, float min = 0.6f, float max = 1f, float scaleAmp = 0f, float phase = 0f)
     {
         SanctumPulse? p = With<SanctumPulse>(sr);
         if (p != null)
@@ -81,6 +81,7 @@ internal static class SanctumLayout
             p.ScaleAmp = scaleAmp;
             p.Phase = phase;
         }
+        return p;
     }
 
     internal static void Spin(SpriteRenderer? sr, float dps)
@@ -356,7 +357,7 @@ internal static class SanctumLayout
         s.FigureBase = fy + 1.12f;
         // 石像身后一团很淡的银光（不再是转动的光轮：石像不发光，是被照亮的）。
         s.Aura = Put(t, "core_glows", "white_light", x, fy + 3.9f, 1.3f, 1.05f, 1.15f, StatueAura);
-        Pulse(s.Aura, 6f, 0.8f, 1f, 0f, x * 0.013f);
+        s.Light = Pulse(s.Aura, 6f, 0.8f, 1f, 0f, x * 0.013f);
         // 顶上斜照下来的一束光，照在石像上。
         s.Halo = Glow(t, x + 0.38f, fy + 7.6f, 1.35f, 5.8f, 16f, Gold(0.14f), -7f);
         var fig = new GameObject("Figure");
@@ -555,51 +556,42 @@ internal static class SanctumLayout
         Transform ft = fig.transform;
         Vector3 home = ft.position;
         Color c0 = fig.color;
-        // 1. 抖动、底座上扬起灰尘
+        const float loosen = 0.18f, change = 0.5f, finish = 0.98f;
+        float started = Time.time;
         Dust(s, 7);
-        for (float t = 0f; t < 0.6f; t += Time.deltaTime)
+        while (Time.time - started < change)
         {
             if (fig == null)
             {
                 yield break;
             }
-            float amp = 0.035f + 0.05f * (t / 0.6f);
-            ft.position = home + new Vector3(Random.Range(-amp, amp), Random.Range(-amp, amp) * 0.4f, 0f);
+            float t = Time.time - started;
+            float down = Mathf.Clamp01((t - loosen) / (change - loosen));
+            float shake = Mathf.Sin(t * 91f) * 0.07f * (1f - down);
+            ft.position = home + new Vector3(shake, -SinkDepth * down * down, 0f);
+            fig.color = new Color(c0.r, c0.g, c0.b, c0.a * (1f - down * down));
             yield return null;
         }
-        // 2. 沉进底座
-        for (float t = 0f; t < 0.7f; t += Time.deltaTime)
-        {
-            if (fig == null)
-            {
-                yield break;
-            }
-            float k = t / 0.7f;
-            float e = k * k;
-            ft.position = home + new Vector3(Random.Range(-0.03f, 0.03f) * (1f - k), -SinkDepth * e, 0f);
-            fig.color = new Color(c0.r, c0.g, c0.b, c0.a * (1f - e));
-            yield return null;
-        }
-        // 3. 换成另一尊（位置、大小、颜色按新的版本算），从底下升上来
         s.Refresh();
         Vector3 home2 = ft.position;
         Color c1 = fig.color;
-        fig.color = new Color(c1.r, c1.g, c1.b, 0f);
         Dust(s, 9);
-        for (float t = 0f; t < 0.85f; t += Time.deltaTime)
+        while (Time.time - started < finish)
         {
             if (fig == null)
             {
                 yield break;
             }
-            float k = t / 0.85f;
-            float e = 1f - (1f - k) * (1f - k);
-            ft.position = home2 + new Vector3(0f, -SinkDepth * (1f - e), 0f);
-            fig.color = new Color(c1.r, c1.g, c1.b, c1.a * Mathf.Clamp01(e * 1.4f));
+            float u = (Time.time - started - change) / (finish - change);
+            float rise = 1f - (1f - u) * (1f - u);
+            ft.position = home2 + Vector3.down * (SinkDepth * (1f - rise));
+            fig.color = new Color(c1.r, c1.g, c1.b, c1.a * Mathf.Clamp01(rise * 1.4f));
             yield return null;
         }
         ft.position = home2;
         fig.color = c1;
+        CameraFeedback.Shake(global::GlobalSettings.Camera.TinyShake, s);
+        Dust(s, 5);
         s.EndSwap();
     }
 

@@ -109,6 +109,14 @@ internal sealed class SanctumBoard : InteractableBase
         rows.Clear();
         int count = RowsPerColumn;
         float step = Mathf.Min(52f, 835f / count);
+        var columns = new RectTransform[Columns];
+        for (int i = 0; i < Columns; i++)
+        {
+            var col = new GameObject("Records " + i, typeof(RectTransform)) { layer = go.layer };
+            columns[i] = (RectTransform)col.transform;
+            columns[i].SetParent(go.transform, false);
+            Menu.Motion.Add(columns[i], Vector2.down * 38f, 0.045f * i);
+        }
         for (int i = 0; i < entries.Count; i++)
         {
             float x = (i / count - 1) * 710f;
@@ -116,7 +124,7 @@ internal sealed class SanctumBoard : InteractableBase
             Text Cell(float center, float width, TextAnchor anchor)
             {
                 int size = Mathf.Min(31, Mathf.FloorToInt(step * 0.76f));
-                Text t = MenuClone.CloneText(template, go.transform, "Record", new Vector2(center, y),
+                Text t = MenuClone.CloneText(template, columns[i / count], "Record", new Vector2(center, y),
                     new Vector2(width, step), size, anchor);
                 t.resizeTextForBestFit = true;
                 t.resizeTextMinSize = Math.Min(17, size);

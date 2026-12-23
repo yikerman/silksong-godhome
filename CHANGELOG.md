@@ -2,11 +2,15 @@
 
 ## Unreleased · 开发版
 
+- Gates and lifts give a short camera shake on departure and arrival. The game’s camera and controller settings apply independently. Tier lamps, bindings and results respond to the current selection.
+- Fixed a stalled Lugoli intro when the game recycled the gong’s audio source early.
 - The Loom now uses Silksong’s Weaver lifts. Both ends of the gallery have lifts and return gates. Large and small bosses retain more of their relative size in stone.
 - After a victory you have three seconds to Bind. An ongoing Bind can finish for up to another 1.5 seconds. The pantheon clock skips this interval.
 - Statues remember your last tier and track each tier separately. In a pantheon, **Retry Battle** turns the rest of the run into practice. Practice leaves records and unlocks unchanged.
 - The Loom replaces the optional Hollow Knight rooms. Older Godhome saves keep their records and open at the Loom’s bench. The installer now needs only BepInEx, DataManager and I18N.
 
+- 丝门和升降台在出发与抵达时短震。震屏和手柄振动分别受游戏设置控制。难度灯芯、束缚和结算都有新的动效，雕像换形更快。
+- 修复锣声音源提前回收时，卢戈利迟迟不出场的问题。
 - 圣所改用《丝之歌》的织者升降台。长廊两端都能换层或返回圣所，石像的大小也更接近对手的相对体型。
 - 胜利后有 3 秒可以缚丝。已经开始的缚丝最多再等 1.5 秒，这段时间不计入连战用时。
 - 雕像记住上次挑战的难度，各档分别记录战绩。万神殿中选择「重试本战」后，本轮转为练习，战绩和解锁进度保持原样。
