@@ -90,7 +90,7 @@ internal static class SanctumLayout
         Sanctum.Paint(go, Sanctum.White, c);
     }
 
-    internal static void Motes(Transform parent, Rect area, float z, Color tint, int count, float min, float max, float speed)
+    internal static SanctumMotes Motes(Transform parent, Rect area, float z, Color tint, int count, float min, float max, float speed)
     {
         var go = new GameObject("Motes");
         go.transform.SetParent(parent, false);
@@ -106,6 +106,14 @@ internal static class SanctumLayout
         m.Material = Sanctum.RefMaterial;
         m.SortingLayer = Sanctum.RefLayer;
         m.SortingOrder = Sanctum.RefOrder;
+        return m;
+    }
+
+    internal static void Shed(Transform parent, Vector2 point, float z, float fall, Color tint)
+    {
+        float spread = fall * 0.32f;
+        var field = new Rect(point.x - spread, point.y - fall, spread * 2f, fall);
+        Motes(parent, field, z, tint, 7, 0.045f, 0.095f, -0.52f).FromPoint = true;
     }
 
     // ───────────────────────────── 共用的背景 ─────────────────────────────
@@ -113,14 +121,24 @@ internal static class SanctumLayout
     // 远处的拱廊跨越楼层，近处的梁柱与脚下地板共用一套坐标。
     private static void Colonnade(Transform t, float left, float right, float f, Color light)
     {
+        // 连续的石墙不留缝。墙后的光和贴地的雾各有自己的间距。
         for (float x = left - 8f; x < right + 14f; x += 15f)
         {
-            Glow(t, x, f + 8.1f, 13.2f, 33f, 27.5f, new Color(light.r, light.g, light.b, 0.55f));
             Put(t, "weave", "weaver_shrine_bg_spires", x, f + 5.1f, 10.8f, 2.34f, 2.92f, StoneDim);
             Put(t, "weave", "weaver_shrine_bg_pillar", x + 7.5f, f + 6.5f, 10.65f, 1.65f, 2.79f, StoneDim);
-            Put(t, "core_glows", "Fog", x, f + 2f, 7.9f, 3.45f, 2.3f, new Color(light.r, light.g, light.b, 0.26f));
-            Put(t, "core_glows", "town_layered_0027_10", x, f + 0.6f, 1.81f, 6.24f, 2.8f,
-                new Color(0.53f, 0.71f, 0.75f, 0.22f));
+        }
+        for (float x = left + 3.2f; x < right + 9f; x += 19.3f)
+        {
+            float strength = Mathf.Lerp(0.28f, 0.46f, Mathf.PerlinNoise(x * 0.07f, f));
+            light.a = strength;
+            Glow(t, x, f + 7.6f, 13.2f, 35f, 27.5f, light);
+        }
+        for (float x = left + 7f; x < right + 12f; x += 22.5f)
+        {
+            light.a = 0.19f;
+            Put(t, "core_glows", "Fog", x, f + 2f, 7.9f, 3.72f, 2.5f, light);
+            Put(t, "core_glows", "town_layered_0027_10", x + 2f, f + 0.45f, 1.81f, 5.73f, 2.3f,
+                new Color(0.53f, 0.71f, 0.75f, 0.14f));
         }
         Plane(t, "Floor shadow", left - 1f, f - 2.55f, right + 1f, f - 1f, 0.37f, new Color(0.016f, 0.017f, 0.043f));
         for (float x = left - 3f; x < right; x += 15f)
@@ -165,7 +183,7 @@ internal static class SanctumLayout
     private static void Edges(Transform t, float left, float right, float f, float roof)
     {
         Color ink = new(0.012f, 0.016f, 0.031f);
-        Color dust = new(0.45f, 0.59f, 0.71f, 0.22f);
+        Color dust = new(0.45f, 0.59f, 0.71f, 0.14f);
         var rng = new System.Random((int)(left * 7f + f * 19f));
         float Vary(float a, float b) => Mathf.Lerp(a, b, (float)rng.NextDouble());
 

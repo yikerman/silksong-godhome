@@ -44,7 +44,7 @@ internal sealed class LoomDetail : MonoBehaviour
         }
     }
 
-    internal static void Ring(Transform parent, float x, float y, float z, float diameter, Color tint)
+    internal static void Ring(Transform parent, float x, float y, float z, float diameter, Color tint, Material? material = null)
     {
         const int steps = 48;
         var strip = new Strip(steps, 7);
@@ -62,10 +62,10 @@ internal sealed class LoomDetail : MonoBehaviour
             strip.Vertex(n * (r * 0.94f), tint, 0.06f);
             strip.Vertex(n * r, tint, 0.06f, 0f);
         }
-        strip.Draw("Eyelet", parent, new Vector3(x, y, z));
+        strip.Draw("Eyelet", parent, new Vector3(x, y, z), material: material);
     }
 
-    internal static void Tie(Transform parent, Vector2 from, Vector2 to, float z, float width, float bow, Color tint)
+    internal static void Tie(Transform parent, Vector2 from, Vector2 to, float z, float width, float bow, Color tint, Material? material = null)
     {
         Vector2 axis = to - from;
         Vector2 normal = Vector2.Perpendicular(axis).normalized;
@@ -87,7 +87,7 @@ internal sealed class LoomDetail : MonoBehaviour
             strip.Vertex(center + half * 0.76f, tint, 0.60f);
             strip.Vertex(center + half, tint, 0.48f, 0f);
         }
-        strip.Draw("Bound silk", parent, new Vector3(from.x, from.y, z));
+        strip.Draw("Bound silk", parent, new Vector3(from.x, from.y, z), material: material);
     }
 
     internal sealed class Strip
@@ -118,27 +118,29 @@ internal sealed class LoomDetail : MonoBehaviour
             }
         }
 
-        internal void Vertex(Vector2 p, Color tint, float light, float coverage = 1f)
+        internal void Vertex(Vector3 p, Color tint, float light, float coverage = 1f)
         {
             vertices[cursor] = p;
             colors[cursor++] = new Color(tint.r * light, tint.g * light, tint.b * light, tint.a * coverage);
         }
 
-        internal void Draw(string name, Transform parent, Vector3 origin, int order = 0)
+        internal MeshFilter Draw(string name, Transform parent, Vector3 origin, int order = 0, Material? material = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = origin;
             var surface = go.AddComponent<MeshRenderer>();
-            surface.sharedMaterial = Sanctum.RefMaterial;
+            surface.sharedMaterial = material ?? Sanctum.RefMaterial;
             surface.sortingLayerID = Sanctum.RefLayer;
             surface.sortingOrder = Sanctum.RefOrder + order;
             var props = new MaterialPropertyBlock();
             props.SetTexture("_MainTex", Texture2D.whiteTexture);
             surface.SetPropertyBlock(props);
             var piece = new Mesh { name = name, vertices = vertices, colors32 = colors, triangles = triangles };
-            go.AddComponent<MeshFilter>().sharedMesh = piece;
+            var filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = piece;
             go.AddComponent<LoomDetail>().mesh = piece;
+            return filter;
         }
     }
 

@@ -2,6 +2,10 @@
 
 ## Unreleased · 开发版
 
+- Browse all 56 forms and their tier records at the scroll rack. The board remembers the last form you viewed and highlights first clears and new best times. The challenge screen lists active bindings. Pause a run to check your progress and practice status.
+- Gates open as you step through them. A stone shaft frames the moving lift beam. A strike sparks at the lever, then the statue settles with a sound and a puff of dust that reflect its weight.
+- The light follows the chosen statue. Drifting dust and hanging silk frame the halls. A high window opens behind the fifth gate. First clears light the pedestal, new bindings light the gate, and the cocoon over the bench keeps a thread for each tier.
+
 - A cocoon hangs from the stone arch over the bench. The old harp marks the warm western hall, and the scrolls catch the cool light from the east. Closed walls hide the floor edges on ultrawide screens.
 - The 48 pedestals keep their order. Higher arches make room for larger opponents, and raised plinths support the smaller statues. Both Moss Mothers share a pedestal in the paired fight, as do the Great Conchflies.
 - Lights above each lever mark the selected form. A needle strike that touches a lever now registers even if the entire swing passes between two physics updates.
@@ -13,6 +17,9 @@
 - Statues remember your last tier and track each tier separately. In a pantheon, **Retry Battle** turns the rest of the run into practice. Practice leaves records and unlocks unchanged.
 - The Loom replaces the optional Hollow Knight rooms. Older Godhome saves keep their records and open at the Loom’s bench. The installer now needs only BepInEx, DataManager and I18N.
 
+- 在卷轴架上翻看 56 种形态的三档成绩。初胜或刷新最快用时后，下次打开会定位到刚更新的形态。选难度时能看到束缚，暂停时能看到连战进度与练习状态。
+- 过门时角色会迈步，升降台的光束沿井壁穿行。敲杆时先见火花，石像落座时再扬尘，轻重有别。
+- 长廊灯光随选中的雕像亮起，丝幕和垂穗随风摆动。第五门上方透下天光。首胜会点亮座灯，新得的束缚徽记会在结算后亮起，主茧的三股丝线记下各档战绩。
 - 主厅的茧悬在长椅上方。向西走，暖光照亮旧琴。向东走，冷窗下堆着卷轴。万神殿也换上了石拱和高窗。修好了断在半空的丝线和超宽屏下露出墙外的地板。
 - 长廊沿用原来的顺序，按对手体型调整了 48 座石像的间距和高低。双生苔母和巨型螺蝇各有两尊像，共用各自的底座。
 - 拉杆上方的亮点标出当前形态。修复了低帧率下织针敲中拉杆却没有换像的问题。

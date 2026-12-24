@@ -32,11 +32,14 @@ internal sealed class MenuClone
 
     private static readonly int ShowProp = Animator.StringToHash("show");
     private static readonly int HideProp = Animator.StringToHash("hide");
-    private const float DimAlpha = 0.8f;
-
     private readonly string label;
+    private readonly float dimAlpha;
 
-    internal MenuClone(string label) => this.label = label;
+    internal MenuClone(string label, float dimAlpha = 0.8f)
+    {
+        this.label = label;
+        this.dimAlpha = dimAlpha;
+    }
 
     internal GameObject? Root { get; private set; }
 
@@ -300,6 +303,8 @@ internal sealed class MenuClone
 
     private IEnumerator HideRoutine(int id)
     {
+        // Esc 同时是取消和暂停。若上一帧已经长于整段淡出，也要等 InputHandler 处理完这一帧才可交还输入。
+        yield return null;
         float failsafe = 0f;
         float speed = UIManager.instance != null ? UIManager.instance.MENU_FADE_SPEED : 3.2f;
         while (true)
@@ -546,8 +551,9 @@ internal sealed class MenuClone
             lostFrames = 0;
             return s;
         }
-        Selectable? again = lastSel != null ? lastSel : fallback;
-        if (!ShouldRefocus(sel, ref lostFrames))
+        // 只有游戏的 MenuSelectable 自带延迟重新选中。普通 Selectable 可以直接恢复最新浏览位置。
+        Selectable? again = lastSel != null && lastSel is MenuSelectable ? lastSel : fallback;
+        if (again is MenuSelectable && !ShouldRefocus(sel, ref lostFrames))
         {
             return again;
         }
@@ -584,7 +590,7 @@ internal sealed class MenuClone
 
     // ───────────────────────────── 搭界面的小工具（复制品内部用） ─────────────────────────────
 
-    private static void MakeDimmer(GameObject screenGo, UIManager ui)
+    private void MakeDimmer(GameObject screenGo, UIManager ui)
     {
         var d = new GameObject("Godhome Dimmer", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup));
         d.layer = screenGo.layer;
@@ -615,7 +621,7 @@ internal sealed class MenuClone
         }
         img.raycastTarget = true;
         CanvasGroup cg = d.GetComponent<CanvasGroup>();
-        cg.alpha = DimAlpha;
+        cg.alpha = dimAlpha;
         cg.interactable = false;
         cg.blocksRaycasts = true;
     }

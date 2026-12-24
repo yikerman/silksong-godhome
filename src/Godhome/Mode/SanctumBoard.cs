@@ -7,18 +7,27 @@ namespace Godhome;
 
 internal sealed class SanctumBoard : InteractableBase
 {
-    internal readonly MenuClone Menu = new("Sanctum Records");
-    private readonly List<(string Name, int Tier)> entries = new();
-    private readonly List<(Text Name, Text Tier)> rows = new();
-    private MenuButton? back;
+    private static string? updatedId;
+    private static string? lastId;
+
+    internal static void MarkUpdated(string bossId) => updatedId = bossId;
+    internal static void ResetFocus() => lastId = updatedId = null;
+
+    internal readonly MenuClone Menu = new("Sanctum Records", dimAlpha: 0.91f);
+    private readonly List<BossDef> entries = new();
+    private RecordGrid? grid;
+    private int selected;
     private Action? close;
-    internal int RowCount => rows.Count;
+
     public override string InteractLabelDisplay => "LOOM_RECORDS";
-    private const int Columns = 3;
-    private int RowsPerColumn => Math.Max(1, (entries.Count + Columns - 1) / Columns);
+    internal int RowCount => grid?.Count ?? entries.Count;
+    internal BossDef Current => entries[selected];
 
     internal static void Prepare(Transform parent, float x, float floor)
     {
+        // 目录载入失败时没有可选目标，不能先让交互组件接管玩家操作。
+        if (!StatueCatalog.All.Exists(statue => statue.Variants.Count > 0))
+            return;
         var go = new GameObject("Sanctum Records") { layer = Sanctum.InteractLayer };
         go.transform.SetParent(parent, false);
         go.transform.position = new Vector3(x, floor, 0f);
@@ -30,6 +39,8 @@ internal sealed class SanctumBoard : InteractableBase
         marker.transform.SetParent(go.transform, false);
         marker.transform.localPosition = Vector3.up * 5.1f;
         var board = go.AddComponent<SanctumBoard>();
+        foreach (StatueDef statue in StatueCatalog.All)
+            board.entries.AddRange(statue.Variants);
         board.PromptMarker = marker.transform;
         board.InteractLabel = PromptLabels.Inspect;
 
@@ -59,99 +70,90 @@ internal sealed class SanctumBoard : InteractableBase
 
     private void OnDestroy() => Menu.Destroy("leaving sanctum");
 
-    internal void Tick() => Menu.Tick(back);
+    internal void Tick()
+    {
+        // 画布在菜单中途卸载时，先让 MenuClone 清理，LoomUI 接手文本回退。
+        Menu.Tick(grid?.Focus);
+        if (Menu.Open)
+            grid!.Tick();
+    }
 
     internal int Show(MonoBehaviour runner, Action cancel)
     {
         close = cancel;
-        entries.Clear();
-        var records = GodhomePlugin.Instance.Records.Bosses;
-        foreach (StatueDef statue in StatueCatalog.All)
-        {
-            foreach (BossDef boss in statue.Variants)
-            {
-                int tier = -1;
-                if (records.TryGetValue(boss.Id, out BossRecord? record) && record != null)
-                    for (int i = 2; i >= 0; --i)
-                        if (record.ClearsAt(i) > 0)
-                        {
-                            tier = i;
-                            break;
-                        }
-                entries.Add((boss.DisplayName, tier));
-            }
-        }
-        if (!Menu.Ensure(Build, out _) || rows.Count != entries.Count)
+        // 只给下一次主动查看的玩家定位。之后保留实际浏览位置，包括换场后重建的记录碑。
+        string? focusId = updatedId ?? lastId;
+        Select(Math.Max(0, entries.FindIndex(b => b.Id == focusId)));
+        updatedId = null;
+        if (!Menu.Ensure(Build, out _))
             return 0;
-        Menu.Title!.text = L.Get("HALL_SUMMARY");
-        for (int i = 0; i < entries.Count; i++)
+        try
         {
-            (string name, int tier) = entries[i];
-            rows[i].Name.text = name;
-            rows[i].Name.color = tier >= 0 ? Color.white : new Color(0.72f, 0.72f, 0.78f);
-            rows[i].Tier.text = Label(tier);
-            rows[i].Tier.color = tier == 2 ? new Color(1f, 0.84f, 0.5f) : new Color(0.8f, 0.81f, 0.87f);
+            Menu.Title!.text = L.Get("HALL_SUMMARY");
+            grid!.Open(selected);
+            return Menu.Show(runner, input: true);
         }
-        return Menu.Show(runner, input: true);
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogError($"[Godhome] Challenge records unavailable: {e}");
+            Menu.ForceClose("records setup failed");
+            return 0;
+        }
     }
-
-    private static string Label(int tier) => tier < 0 ? "—" : L.Get("TIER_" + tier);
 
     private bool Build(GameObject go, MenuScreen ms)
     {
-        Transform content = go.transform.Find("Content");
-        Text template = content.Find("NormalButton/DescriptionText").GetComponent<Text>();
-        back = go.transform.Find("Controls/ApplyButton").GetComponent<MenuButton>();
-        MenuClone.Hook(back, () => close?.Invoke(), () => close?.Invoke());
-        MenuClone.Link(back, null, null);
-        Menu.FirstSelect = () => back;
-        ms.defaultHighlight = ms.backButton = back;
-        rows.Clear();
-        int count = RowsPerColumn;
-        float step = Mathf.Min(52f, 835f / count);
-        var columns = new RectTransform[Columns];
-        for (int i = 0; i < Columns; i++)
-        {
-            var col = new GameObject("Records " + i, typeof(RectTransform)) { layer = go.layer };
-            columns[i] = (RectTransform)col.transform;
-            columns[i].SetParent(go.transform, false);
-            Menu.Motion.Add(columns[i], Vector2.down * 38f, 0.045f * i);
-        }
-        for (int i = 0; i < entries.Count; i++)
-        {
-            float x = (i / count - 1) * 710f;
-            float y = (0.5f * (count - 1) - i % count) * step;
-            Text Cell(float center, float width, TextAnchor anchor)
-            {
-                int size = Mathf.Min(31, Mathf.FloorToInt(step * 0.76f));
-                Text t = MenuClone.CloneText(template, columns[i / count], "Record", new Vector2(center, y),
-                    new Vector2(width, step), size, anchor);
-                t.resizeTextForBestFit = true;
-                t.resizeTextMinSize = Math.Min(17, size);
-                t.resizeTextMaxSize = size;
-                t.verticalOverflow = VerticalWrapMode.Truncate;
-                return t;
-            }
-            rows.Add((Cell(x - 116f, 410f, TextAnchor.MiddleLeft), Cell(x + 212f, 218f, TextAnchor.MiddleRight)));
-        }
-        content.gameObject.SetActive(false);
+        grid = new RecordGrid(Menu, go, ms, entries, Select, () => close?.Invoke());
         return true;
     }
 
-    internal bool DrawFallback(float width, Texture2D panel, GUIStyle title, GUIStyle row, GUIStyle cancel)
+    private void Select(int index)
+    {
+        selected = index;
+        lastId = Current.Id;
+    }
+
+    internal const int VisibleRows = 9;
+
+    internal void BrowseFallback(int move)
+    {
+        if (move != 0)
+            Select(Mathf.Clamp(selected + move, 0, entries.Count - 1));
+    }
+
+    internal bool DrawFallback(float width, Texture2D panel, GUIStyle title, GUIStyle row, GUIStyle active, GUIStyle cancel)
     {
         GUI.DrawTexture(new Rect(24f, 24f, width - 48f, 1032f), panel);
         GUI.Label(new Rect(0f, 36f, width, 66f), L.Get("HALL_SUMMARY"), title);
-        int count = RowsPerColumn;
-        float step = 830f / count, col = (width - 100f) / Columns;
-        var left = new GUIStyle(row) { fontSize = Mathf.Min(23, (int)(step * 0.68f)), clipping = TextClipping.Clip };
-        var right = new GUIStyle(left) { alignment = TextAnchor.MiddleRight };
-        for (int i = 0; i < entries.Count; i++)
+        float split = width * 0.48f;
+        var cell = new GUIStyle(row) { fontSize = 26, wordWrap = true };
+        var focus = new GUIStyle(active) { fontSize = 26, wordWrap = true };
+        int first = Mathf.Clamp(selected - VisibleRows / 2, 0, Math.Max(0, entries.Count - VisibleRows));
+        for (int i = first; i < Math.Min(entries.Count, first + VisibleRows); i++)
         {
-            float x = 50f + (i / count) * col, y = 120f + (i % count) * step;
-            GUI.Label(new Rect(x, y, col * 0.66f, step), entries[i].Name, left);
-            GUI.Label(new Rect(x + col * 0.66f, y, col * 0.34f, step), Label(entries[i].Tier), right);
+            var rect = new Rect(56f, 130f + (i - first) * 86f, split - 90f, 82f);
+            if (GUI.Button(rect, entries[i].DisplayName, i == selected ? focus : cell))
+                Select(i);
         }
-        return GUI.Button(new Rect(width / 2f - 120f, 970f, 240f, 64f), L.Get("CH_CANCEL"), cancel);
+        if (Event.current.type == EventType.ScrollWheel)
+        {
+            BrowseFallback((int)Mathf.Sign(Event.current.delta.y));
+            Event.current.Use();
+        }
+        if (GUI.Button(new Rect(60f, 914f, 92f, 62f), "<", cancel))
+            BrowseFallback(-VisibleRows);
+        if (GUI.Button(new Rect(split - 130f, 914f, 92f, 62f), ">", cancel))
+            BrowseFallback(VisibleRows);
+        GUI.Label(new Rect(153f, 914f, split - 284f, 62f), $"{selected + 1} / {entries.Count}", cancel);
+
+        float right = width - split - 56f;
+        GUI.Label(new Rect(split, 148f, right, 140f), Current.DisplayName, new GUIStyle(title) { wordWrap = true });
+        string[] records = TierRecordHint.Read(Current);
+        for (int i = 0; i < records.Length; i++)
+        {
+            string stats = records[i].Length != 0 ? records[i] : L.Get("REC_NONE");
+            GUI.Label(new Rect(split, 325f + i * 180f, right, 146f), $"<color=#ffe4a2>{L.Get("TIER_" + i)}</color>\n{stats}", cell);
+        }
+        return GUI.Button(new Rect(width / 2f - 120f, 974f, 240f, 64f), L.Get("CH_CANCEL"), cancel);
     }
 }

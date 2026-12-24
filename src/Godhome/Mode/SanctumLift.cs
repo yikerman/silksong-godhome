@@ -56,8 +56,9 @@ internal static class SanctumLift
         }
         float slabY = top.transform.position.y - Sanctum.SlabThick / 2f;
         var slab = Physics2D.OverlapPoint(new Vector2(top.transform.position.x, slabY), 1 << 8);
-        var lower = Build(bottom, slab);
-        var upper = Build(top, slab);
+        var lower = Build(bottom, slab, out GameObject rising);
+        var upper = Build(top, slab, out GameObject falling);
+        LiftShaft.Connect(bottom, top, rising, falling);
         Traverse.Create(lower).Field("liftUp").SetValue(upper);
         Traverse.Create(upper).Field("liftDown").SetValue(lower);
         bottom.Driver = lower;
@@ -85,7 +86,7 @@ internal static class SanctumLift
         return go.transform;
     }
 
-    private static WeaverLift Build(SilkGate gate, Collider2D slab)
+    private static WeaverLift Build(SilkGate gate, Collider2D slab, out GameObject beam)
     {
         var go = Child(gate.transform, "Weaver Lift", active: false);
         Transform glows = Child(go.transform, "glows").transform;
@@ -96,7 +97,7 @@ internal static class SanctumLift
 
         var point = Child(go.transform, "Landing").transform;
         point.localPosition = Vector3.up * 0.9f;
-        var beam = Child(go.transform, "Hero Travel", active: false);
+        beam = Child(go.transform, "Hero Travel", active: false);
         beam.transform.localScale = new Vector3(1.4f, 1.98f, 1f);
         PaintBeam(beam);
         var travel = beam.AddComponent<Animator>();
@@ -111,8 +112,8 @@ internal static class SanctumLift
         fields.Field("heroTeleportObject").SetValue(beam);
         fields.Field("cameraYPos").SetValue(gate.transform.position.y + Sanctum.CamAbove);
         fields.Field("teleportWait").SetValue(0.035f);
-        fields.Field("teleportDuration").SetValue(0.25f);
-        fields.Field("arriveWait").SetValue(0.08f);
+        fields.Field("teleportDuration").SetValue(0.20f);
+        fields.Field("arriveWait").SetValue(0.10f);
         fields.Field("chargeActivate").SetValue(TravelEffect.Create(go.transform, TravelPhase.Charge));
         var departure = TravelEffect.Create(go.transform, TravelPhase.Departure);
         departure.GetComponent<TravelEffect>().Slab = slab;
@@ -127,7 +128,7 @@ internal static class SanctumLift
         sprite.color = new Color(1f, 0.93f, 0.76f);
         sprite.sprite = SanctumArt.Get("weave", "weaver_lift_travel0000");
         sprite.sortingLayerID = Sanctum.RefLayer;
-        sprite.sortingOrder = Sanctum.RefOrder + 1;
+        sprite.sortingOrder = Sanctum.RefOrder + 5;
     }
 
     private static readonly Func<WeaverLift, WeaverLift, NestedFadeGroupBase?, IEnumerator> Transport =
@@ -144,14 +145,19 @@ internal static class SanctumLift
         animator.SetBool("IsCharging", true);
         charge.SetActive(true);
         float start = Time.time;
-        while (valid() && Time.time - start < ChargeSeconds)
+        gate.Light.WindingUp = true;
+        using (new PassagePose(HeroController.instance, "Idle Windy", ChargeSeconds, step: false))
         {
-            yield return null;
+            while (valid() && Time.time - start < ChargeSeconds)
+            {
+                yield return null;
+            }
         }
-        if (lift == null)
+        if (gate == null || lift == null)
         {
             yield break;
         }
+        gate.Light.WindingUp = false;
         animator.speed = 1f;
         charge.SetActive(false);
         if (!valid())

@@ -68,6 +68,42 @@ internal static partial class StatueCarver
         }
     }
 
+    // 阴影和落座力度取自最终投影。合像、热缓存和重新雕刻共用这一套测量。
+    internal readonly struct Silhouette
+    {
+        internal readonly float Left, Right, Fill;
+
+        internal Silhouette(StatuePixels image)
+        {
+            int w = image.Width, h = image.Height;
+            byte[] pixels = image.Rgba;
+            int left = w, right = -1;
+            long mass = 0;
+            int foot = Math.Max(4, h / 17);
+            for (int y = 0; y < h; y++)
+            {
+                int row = y * w * 4 + 3;
+                for (int x = 0; x < w; x++)
+                {
+                    int alpha = pixels[row + x * 4];
+                    mass += alpha;
+                    if (y < foot && alpha >= 128)
+                    {
+                        left = Math.Min(left, x);
+                        right = Math.Max(right, x);
+                    }
+                }
+            }
+            Fill = mass / (255f * w * h);
+            Left = left <= right ? (float)left / w : 0.25f;
+            Right = left <= right ? (right + 1f) / w : 0.75f;
+        }
+    }
+
+    private static readonly Dictionary<Sprite, Silhouette> shapes = new();
+
+    internal static Silhouette Shape(Sprite sprite) => shapes[sprite];
+
     private static readonly Dictionary<string, Sprite?> cache = new(StringComparer.Ordinal);
     private static readonly List<Texture2D> made = new();
 
@@ -298,6 +334,7 @@ internal static partial class StatueCarver
             }
         }
         cache.Clear();
+        shapes.Clear();
         made.Clear();
     }
 
@@ -400,12 +437,12 @@ internal static partial class StatueCarver
             return Carve(src, rt, Mathf.Min(4f, minimum / (float)solidLong));
         }
         // 首轮取样可能因透明留边过多而需要重采。尺寸确定后才做浮雕的多轮模糊。
-        Color32[] full = Stone(r, g, bl, a, w, h, src.Name.GetHashCode(), ghost: ghost);
+        Color32[] full = Stone(r, g, bl, a, w, h, src.Name.GetHashCode(), y0, th, solidLong, ghost: ghost);
         // 合像从已裁好的单体量起。镜像雕刻时把光向也翻转，使两尊都从左上受光。
         StatuePixels image;
         if (src.Pair is string twin)
         {
-            Color32[] mirror = Stone(r, g, bl, a, w, h, src.Name.GetHashCode(), reflected: true);
+            Color32[] mirror = Stone(r, g, bl, a, w, h, src.Name.GetHashCode(), y0, th, solidLong, reflected: true);
             image = PairUp(twin, full, mirror, w, x0, y0, tw, th, ppu);
         }
         else
@@ -447,6 +484,7 @@ internal static partial class StatueCarver
             Sprite sp = Sprite.Create(tex, new Rect(0, 0, image.Width, image.Height),
                 new Vector2(image.PivotX, image.PivotY), image.Ppu, 0, SpriteMeshType.FullRect);
             sp.name = SpritePrefix + key;
+            shapes.Add(sp, new Silhouette(image));
             made.Add(tex);
             return sp;
         }
@@ -585,75 +623,91 @@ internal static partial class StatueCarver
     // ───────────────────────────── 雕刻 ─────────────────────────────
 
     private static Color32[] Stone(float[] r, float[] g, float[] b, float[] a, int w, int h, int seed,
-        bool reflected = false, bool ghost = false)
+        int bottom, int height, int longSide, bool reflected = false, bool ghost = false)
     {
+        // 同一块石料在不同精度下保持相同的倒角比例。裁切框不随材质变化。
         int n = w * h;
-        float s = Mathf.Max(w, h) / 512f;
-        var lum = new float[n];
-        var line = new float[n];
-        var lumA = new float[n];
+        float unit = longSide / 360f;
+        var cover = new float[n];
+        var ink = new float[n];
+        var luma = new float[n];
+        var form = new float[n];
+        var veil = ghost ? new float[n] : null;
         for (int i = 0; i < n; i++)
         {
-            lum[i] = 0.30f * r[i] + 0.59f * g[i] + 0.11f * b[i];
-            line[i] = (1f - Smooth(0.06f, 0.30f, lum[i])) * Smooth(0.3f, 0.9f, a[i]);
-            lumA[i] = lum[i] * a[i];
+            if (a[i] <= 0f)
+            {
+                continue;
+            }
+            float opacity = StoneAlpha(r[i], g[i], b[i], a[i], ghost, out float mist) / 255f;
+            // 把原画的运动虚边收进轮廓内。三叶草的舞伴仍透光，局部雕出实边。
+            if (veil != null)
+            {
+                veil[i] = mist;
+            }
+            float solid = ghost
+                ? Smooth(0.08f, 0.36f, opacity) * (1f - 0.10f * mist)
+                : Smooth(0.20f, 0.76f, opacity);
+            float v = 0.30f * r[i] + 0.59f * g[i] + 0.11f * b[i];
+            cover[i] = solid;
+            ink[i] = (1f - Smooth(0.08f, 0.32f, v)) * solid;
+            luma[i] = v * solid;
+            form[i] = solid - 0.45f * ink[i];
         }
-        float[] lineBlur = Blur(line, w, h, 3f * s);
-        float[] aBig = Blur(a, w, h, 14f * s);
-        float[] aMid = Blur(a, w, h, 4f * s);
-        float[] aAo = Blur(a, w, h, 5f * s);
-        float[] aRim = Blur(a, w, h, 1.5f * s);
-        float[] lumBlur = Blur(lumA, w, h, 2f * s);
-        var height = new float[n];
-        var groove = new float[n];
-        var tone = new float[n];
+
+        float[] body = Blur(cover, w, h, 29f * unit);
+        float[] plane = Blur(form, w, h, 7.5f * unit);
+        float[] edge = Blur(cover, w, h, 1.6f * unit);
+        float[] lines = Blur(ink, w, h, 3.2f * unit);
+        float[] accent = Blur(luma, w, h, 2.1f * unit);
+        // 大块暗面仍有体积。细线保留阴刻，避免把眼窝和整片背甲都刻成洞。
         for (int i = 0; i < n; i++)
         {
-            float area = Smooth(0.55f, 0.9f, lineBlur[i]);
-            groove[i] = line[i] * (1f - 0.75f * area);
-            float t = 0.6f + 0.3f * (lum[i] - 0.5f);
-            tone[i] = t * (1f - area) + 0.32f * area;
-            height[i] = aBig[i] + aMid[i] * 0.5f + lumBlur[i] * 0.3f - groove[i] * 0.3f;
+            float dark = Smooth(0.42f, 0.86f, lines[i]);
+            ink[i] *= 1f - 0.76f * dark;
+            luma[i] = 0.50f + 0.21f * luma[i] - 0.11f * dark;
+            form[i] = 3.8f * body[i] + 1.35f * plane[i] + 0.56f * accent[i] - 0.10f * ink[i];
         }
-        // 左上方的光（贴图 y 向上）
-        float lx = reflected ? 0.55f : -0.55f;
-        const float ly = 0.65f, lz = 0.52f;
-        float ln = Mathf.Sqrt(lx * lx + ly * ly + lz * lz);
-        const float k = 9f;
-        var rng = new System.Random(seed);
-        float[] grain = Noise(w, h, rng);
-        var outPx = new Color32[n];
-        for (int y = 0; y < h; y++)
+
+        float lx = reflected ? 0.48f : -0.48f;
+        const float ly = 0.73f, lz = 0.486f;
+        var grain = Noise(w, h, new System.Random(seed));
+        var pixels = new Color32[n];
+        for (int y = 1; y < h - 1; y++)
         {
-            for (int x = 0; x < w; x++)
+            float sky = Mathf.Clamp01((float)(y - bottom) / height);
+            float bounce = 0.71f + 0.36f * sky;
+            for (int x = 1; x < w - 1; x++)
             {
                 int i = y * w + x;
-                if (a[i] <= 0.002f)
+                float alpha = cover[i];
+                if (alpha <= 0f)
                 {
-                    outPx[i] = new Color32(0, 0, 0, 0);
                     continue;
                 }
-                float gx = (height[y * w + Mathf.Min(x + 1, w - 1)] - height[y * w + Mathf.Max(x - 1, 0)]) * 0.5f;
-                float gy = (height[Mathf.Min(y + 1, h - 1) * w + x] - height[Mathf.Max(y - 1, 0) * w + x]) * 0.5f;
-                float nx = -gx * k, ny = -gy * k, nz = 1f;
-                float nl = Mathf.Sqrt(nx * nx + ny * ny + nz * nz);
-                float diff = Mathf.Clamp01((nx * lx + ny * ly + nz * lz) / (nl * ln));
-                // 浮雕明暗拉开一些（远看也能看出是有体积的石头，不是平涂）。
-                float shade = 0.3f + 0.9f * diff;
-                shade *= 0.55f + 0.45f * Smooth(0.25f, 0.95f, aAo[i]);
-                float v = tone[i] * shade * (0.88f + 0.24f * grain[i]);
-                v *= 1f - 0.6f * groove[i];
-                float egx = (aRim[y * w + Mathf.Min(x + 1, w - 1)] - aRim[y * w + Mathf.Max(x - 1, 0)]) * 0.5f;
-                float egy = (aRim[Mathf.Min(y + 1, h - 1) * w + x] - aRim[Mathf.Max(y - 1, 0) * w + x]) * 0.5f;
-                float rim = Mathf.Clamp01((-egx * lx - egy * ly) * 6f) * a[i];
-                v = Mathf.Clamp01(v + 0.35f * rim * (1f - v));
-                byte alpha = StoneAlpha(r[i], g[i], b[i], a[i], ghost, out float veil);
-                v += 0.54f * veil * (1f - v);
-                // 中性偏冷的灰石（圣所的光是暖的，暖色石料在里面会变成奶黄色）。
-                outPx[i] = new Color32((byte)(v * 0.88f * 255f), (byte)(v * 0.88f * 255f), (byte)(v * 0.9f * 255f), alpha);
+                float nx = (form[i - 1] - form[i + 1]) * (5.3f * unit);
+                float ny = (form[i - w] - form[i + w]) * (5.3f * unit);
+                float light = Mathf.Clamp01((nx * lx + ny * ly + lz) / Mathf.Sqrt(1f + nx * nx + ny * ny));
+                float shade = 0.42f + 0.62f * light + 0.21f * Smooth(0.68f, 0.97f, light);
+                float ridge = (edge[i - 1] - edge[i + 1]) * lx + (edge[i - w] - edge[i + w]) * ly;
+                float lip = Mathf.Clamp01(ridge * 3.75f * unit);
+                float v = luma[i] * shade * bounce * (0.92f + 0.16f * grain[i]);
+                v *= (0.74f + 0.26f * edge[i]) * (1f - 0.72f * ink[i]);
+                if (veil != null)
+                {
+                    v = Mathf.Lerp(v, 0.32f + 0.45f * light, 0.62f * veil[i]);
+                }
+                v = Mathf.Clamp01(v + 0.54f * lip * (1f - v));
+                // 深槽取环境冷色。只有朝光的薄棱露出较暖的石面。
+                float warm = Smooth(0.54f, 0.96f, v);
+                pixels[i] = new Color32(
+                    (byte)(v * (223f + 32f * warm)),
+                    (byte)(v * (235f + 10f * warm)),
+                    (byte)(v * (255f - 27f * warm)),
+                    (byte)(alpha * 255f));
             }
         }
-        return outPx;
+        return pixels;
     }
 
     private static byte StoneAlpha(float r, float g, float b, float a, bool ghost, out float veil)

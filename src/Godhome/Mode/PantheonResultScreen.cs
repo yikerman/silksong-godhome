@@ -14,10 +14,10 @@ internal static class PantheonResultScreen
 
     private static readonly Vector2 Center = new(0f, 0f);
 
-    // 与门顶一致。织针、面具在内侧高处，第三锁和灵丝在外侧低处。
+    // 从左到右始终与门楣和选择面板共用 PantheonMenu.Order。
     private static readonly Vector2[] SlotPositions =
     {
-        new(-258f, 244f), new(258f, 244f), new(-444f, 112f), new(444f, 112f),
+        new(-488f, 112f), new(-238f, 249f), new(238f, 249f), new(488f, 112f),
     };
     private static readonly Color Gold = new(1f, 0.84f, 0.5f, 1f);
     private static readonly Color Silver = new(0.92f, 0.93f, 1f, 1f);
@@ -232,7 +232,7 @@ internal static class PantheonResultScreen
             icon = MenuClone.AddImage(root, name, pos, new Vector2(174f, 174f), layer);
             seal = MenuClone.AddImage(root, name + " Seal", pos, new Vector2(204f, 220f), layer);
             Vector2 offset = -pos.normalized * 46f;
-            float delay = 0.05f + i / 2 * 0.046f;
+            float delay = 0.05f + i * 0.032f;
             iconMotion = clone.Motion.Add(icon.rectTransform, offset, delay, 0.74f);
             sealMotion = clone.Motion.Add(seal.rectTransform, offset, delay);
             clone.Motion.Add(glow.rectTransform, offset, delay);

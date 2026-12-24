@@ -24,6 +24,7 @@ internal sealed class PantheonDoor : MonoBehaviour
     internal SpriteRenderer? CoreGlow;
     internal SpriteRenderer? Cage;
     internal readonly SpriteRenderer?[] Marks = new SpriteRenderer?[4];
+    internal readonly SpriteRenderer?[] Halos = new SpriteRenderer?[4];
 
     internal float X => transform.position.x;
     internal float Opening => 5.4f * Size;
@@ -216,6 +217,7 @@ internal static class AtriumLayout
             SanctumLayout.Glow(t, cx, ey, 0.79f, 1.69f * s, 1.68f * s, new Color(0.025f, 0.022f, 0.057f));
             SetStone(t, cx, ey, 0.74f, 0.39f * s, Silver);
             d.Marks[i] = PutMark(t, d, i);
+            d.Halos[i] = SanctumLayout.Glow(t, cx, ey, 0.716f, 1.83f * s, 1.83f * s, Color.clear);
         }
         float top = ey + 1.87f * s;
         d.CoreGlow = PutH(t, "crest", "Crest__0014_hunter_lvl4_equip_glow", x, top, 0.8f, 1.87f * s, SanctumLayout.Gold(0.76f));
@@ -238,28 +240,26 @@ internal static class AtriumLayout
         return PutH(t, atlas, name, d.X + MarkX[i] * s, d.EmblemY, 0.69f, 0.73f * s, Dark);
     }
 
-    /// <summary>第三种束缚的图标跟着设置（工具包 / 纹章，0.14.0）：和现在的不一样就照原来的大小、位置重放一个。</summary>
-    private static void UpdateMarkSprite(PantheonDoor d, int i)
+    // 设置只改变第三枚封印的图案。保留着色、临时辉光和第五门尚未揭开的骨笼。
+    internal static void UpdateThirdMark(PantheonDoor d)
     {
-        SpriteRenderer? old = d.Marks[i];
-        if (old == null || old.sprite == null || old.sprite.name == PantheonMenu.Icons[i].Sprite)
+        int i = System.Array.IndexOf(PantheonMenu.Order, Binding.Charm);
+        var mark = d.Marks[i];
+        var (atlas, name) = PantheonMenu.Icons[i];
+        if (mark == null || mark.sprite.name == name || SanctumArt.Get(atlas, name) is not Sprite sprite)
         {
             return;
         }
-        SpriteRenderer? now = PutMark(old.transform.parent, d, i);
-        if (now != null)
-        {
-            UnityEngine.Object.Destroy(old.gameObject);
-            d.Marks[i] = now;
-        }
+        float scale = 0.73f * d.Size / sprite.bounds.size.y;
+        mark.sprite = sprite;
+        Transform t = mark.transform;
+        t.localScale = new Vector3(scale, scale, 1f);
+        t.position = new Vector3(d.X + MarkX[i] * d.Size, d.EmblemY, 0.69f) - t.TransformVector(sprite.bounds.center);
     }
 
     internal static void RefreshDoor(PantheonDoor d)
     {
-        for (int i = 0; i < 4; i++)
-        {
-            UpdateMarkSprite(d, i);
-        }
+        UpdateThirdMark(d);
         GodhomeSaveData rec = GodhomePlugin.Instance.Records;
         PantheonRecord? pr = rec.Pantheons.TryGetValue(d.Def.Id, out PantheonRecord? x) ? x : null;
         bool done = pr != null && pr.Completed;
@@ -275,7 +275,7 @@ internal static class AtriumLayout
         for (int i = 0; i < 4; i++)
         {
             bool on = pr != null && pr.Bound(PantheonMenu.Order[i]);
-            Set(d.Marks[i], on ? (all ? new Color(1f, 0.84f, 0.5f, 1f) : Silver) : Dark);
+            SetMark(d, i, on, all);
         }
         if (d.Core != null)
         {
@@ -290,6 +290,14 @@ internal static class AtriumLayout
         {
             d.Cage.gameObject.SetActive(d.Locked);
         }
+    }
+
+    internal static void SetMark(PantheonDoor d, int i, bool on, bool gold)
+    {
+        var light = gold ? SanctumLayout.Gold(1f) : Silver;
+        Set(d.Marks[i], on ? light : Dark);
+        light.a = gold ? 0.68f : 0.51f;
+        Set(d.Halos[i], on ? light : Color.clear);
     }
 
     private static void Set(SpriteRenderer? sr, Color c)

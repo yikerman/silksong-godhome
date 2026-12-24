@@ -4,6 +4,35 @@ namespace Godhome;
 
 internal static class Vault
 {
+    private static readonly (float Height, float Radius)[] SpireProfile =
+    {
+        (1f, 0f), (0.968f, 0.095f), (0.951f, 0.2f), (0.94f, 0.14f),
+        (0.91f, 0.2f), (0.865f, 0.37f), (0.837f, 0.53f), (0.821f, 0.8f),
+        (0.81f, 0.8f), (0.802f, 0.64f), (0.75f, 0.55f), (0.73f, 0.57f),
+        (0.693f, 0.68f), (0.69f, 1f), (0.68f, 1f), (0.67f, 0.91f),
+        (0.58f, 0.6f), (0.47f, 0.56f), (0.19f, 0.71f), (0f, 0.94f)
+    };
+
+    internal static void Spire(Transform room, float x, float floor, float z, float height, float width, Color tint)
+    {
+        var tower = new LoomDetail.Strip(SpireProfile.Length - 1, 7);
+        foreach (var (t, radius) in SpireProfile)
+        {
+            var p = new Vector2(0f, t * height);
+            var span = Vector2.right * (width * radius);
+            float fog = Mathf.SmoothStep(0f, 1f, 2f * t);
+            float light = t is > 0.69f and < 0.803f ? 1.37f : 0.78f;
+            tower.Vertex(p - span, tint, 0.73f, 0f);
+            tower.Vertex(p - span * 0.85f, tint, 1f, fog);
+            tower.Vertex(p - span * 0.53f, tint, 0.6f, fog);
+            tower.Vertex(p, tint, light, fog);
+            tower.Vertex(p + span * 0.51f, tint, 0.66f, fog);
+            tower.Vertex(p + span * 0.86f, tint, 0.75f, fog);
+            tower.Vertex(p + span, tint, 0.75f, 0f);
+        }
+        tower.Draw("Distant spire", room, new Vector3(x, floor, z));
+    }
+
     // 垂尖、环箍和起拱处的宽度都向净空以外变化，保留拱下各形态共用的轮廓。
     private static readonly (float Y, float Width, float Light)[] Stem =
     {

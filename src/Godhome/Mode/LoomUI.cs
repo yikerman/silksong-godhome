@@ -15,7 +15,7 @@ internal sealed class LoomUI : MonoBehaviour
 
     private bool legacyInputOk = true;
 
-    private Font? font;
+    private Font? ownedFont;
     private GUIStyle? textStyle;
     private GUIStyle? rowStyle;
     private GUIStyle? rowSelStyle;
@@ -52,7 +52,7 @@ internal sealed class LoomUI : MonoBehaviour
         DestroyIfValid(ref selTex);
         DestroyIfValid(ref noticeErrTex);
         DestroyIfValid(ref noticeInfoTex);
-        DestroyIfValid(ref font);
+        DestroyIfValid(ref ownedFont);
     }
 
     private static void DestroyIfValid<T>(ref T? obj) where T : UnityEngine.Object
@@ -173,6 +173,7 @@ internal sealed class LoomUI : MonoBehaviour
     private int challengeFrame;
     private int tierSel;
     private string[] tierRecords = Array.Empty<string>();
+    private string bindingHint = "";
     // 雕像收走控制时的角色和 ControlVersion：雕像先没了也能按游戏的规则交还（Codex 审查 v0.7.0 #7）。
     private HeroController? challengeHero;
     private int challengeControl;
@@ -309,7 +310,9 @@ internal sealed class LoomUI : MonoBehaviour
         challengePausePrev = challengePd.disablePause;
         challengePd.disablePause = true;
         tierRecords = TierRecordHint.Read(s.Current);
-        nativeSession = ChallengeMenu.Show(this, s.Current, s.CurrentIsBlack, tierRecords, tierSel, t =>
+        Binding active = ModeController.Instance.WorkshopBindings;
+        bindingHint = active == Binding.None ? "" : L.F("PAN_BOUND_N", Bindings.Describe(active));
+        nativeSession = ChallengeMenu.Show(this, s.Current, s.CurrentIsBlack, tierRecords, tierSel, bindingHint, t =>
         {
             tierSel = t;
             CloseChallenge(true);
@@ -351,11 +354,11 @@ internal sealed class LoomUI : MonoBehaviour
         }
         challengeOpen = false;
         pendingStart = start;
+        challengeClosing = true;
+        closingSince = Time.unscaledTime;
         if (nativeOpen)
         {
             nativeOpen = false;
-            challengeClosing = true;
-            closingSince = Time.unscaledTime;
             int id = nativeSession;
             if (MenuHide(() =>
                 {
@@ -368,7 +371,9 @@ internal sealed class LoomUI : MonoBehaviour
                 return;
             }
         }
-        FinishChallenge();
+        // 简易界面没有淡出。和原生界面一样，让关闭键留在菜单消耗的这一帧内。
+        nativeSession = 0;
+        challengeFrame = Time.frameCount;
     }
 
     /// <summary>收尾：还暂停、交还操作，需要的话开战。</summary>
@@ -437,14 +442,18 @@ internal sealed class LoomUI : MonoBehaviour
             di.Release();
             return;
         }
+        RestoreMenuControl(hero, challengeControl);
+    }
+
+    private static void RestoreMenuControl(HeroController? hero, int owner)
+    {
         try
         {
-            if (hero != null && ReferenceEquals(hero, HeroController.instance) && HeroController.ControlVersion == challengeControl && hero.controlReqlinquished)
+            if (hero != null && ReferenceEquals(hero, HeroController.instance) && HeroController.ControlVersion == owner && hero.controlReqlinquished)
             {
-                bool allowInput = ModeController.Instance?.State == LoomState.Lobby
-                    && GameManager.UnsafeInstance is { IsInSceneTransition: false };
-                hero.RegainControl(allowInput: allowInput);
-                GodhomePlugin.Log.LogInfo($"[Godhome] 雕像已经不在，直接交还操作 / statue gone, control returned directly (allowInput={allowInput})");
+                // 与 InteractableBase.EnableInteraction 一致。1.1 的 RegainControl 总会调用 AcceptInput，
+                // 但传 true 还会执行菜单打开期间缓存的跳跃，包括关闭结算的那次按键。
+                hero.RegainControl(allowInput: false);
             }
         }
         catch (Exception e)
@@ -475,7 +484,11 @@ internal sealed class LoomUI : MonoBehaviour
         if (challengeClosing)
         {
             // 淡出不到半秒；太久没关完（协程被停了）就直接收尾，免得一直扣着操作。
-            if (Time.unscaledTime - closingSince > CloseTimeout)
+            if (nativeSession == 0 && Time.frameCount != challengeFrame)
+            {
+                FinishChallenge();
+            }
+            else if (Time.unscaledTime - closingSince > CloseTimeout)
             {
                 AbortChallenge("close timed out");
             }
@@ -488,6 +501,13 @@ internal sealed class LoomUI : MonoBehaviour
         }
         if (nativeOpen)
         {
+            // 鼠标移到空白处时没有按钮接收取消。必须在恢复焦点前读这一次按键。
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            if (es != null && es.currentSelectedGameObject == null && InputHandler.Instance?.inputActions?.MenuCancel.WasPressed == true)
+            {
+                CloseChallenge(false);
+                return;
+            }
             if (board != null)
                 board.Tick();
             else if (BindingPanel)
@@ -505,18 +525,14 @@ internal sealed class LoomUI : MonoBehaviour
                 nativeOpen = false;
                 return;
             }
-            // 上下、确认、取消都由游戏的界面自己处理；只兜一种情况：没有选中任何按钮时按返回也能关。
-            HeroActions? na = InputHandler.Instance != null ? InputHandler.Instance.inputActions : null;
-            if (na != null && na.MenuCancel.WasPressed && UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject == null)
-            {
-                CloseChallenge(false);
-            }
             return;
         }
         // 游戏自己的按键（手柄也能用）：上下选难度，确认开战，返回取消（Codex 审查 v0.5.0 #10）。
         HeroActions? ia = InputHandler.Instance != null ? InputHandler.Instance.inputActions : null;
         bool up = ia != null && ia.Up.WasPressed;
         bool down = ia != null && ia.Down.WasPressed;
+        bool left = ia != null && ia.Left.WasPressed;
+        bool right = ia != null && ia.Right.WasPressed;
         bool ok = ia != null && (ia.MenuSubmit.WasPressed || ia.Jump.WasPressed);
         bool cancel = ia != null && ia.MenuCancel.WasPressed;
         if (legacyInputOk)
@@ -525,6 +541,8 @@ internal sealed class LoomUI : MonoBehaviour
             {
                 up |= Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
                 down |= Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
+                left |= Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
+                right |= Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
                 ok |= Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
                 cancel |= Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace);
             }
@@ -535,8 +553,10 @@ internal sealed class LoomUI : MonoBehaviour
         }
         if (board != null)
         {
-            if (cancel || ok)
+            if (cancel)
                 CloseChallenge(false);
+            else
+                board.BrowseFallback(up ? -1 : down || ok ? 1 : left ? -SanctumBoard.VisibleRows : right ? SanctumBoard.VisibleRows : 0);
             return;
         }
         if (BindingPanel)
@@ -631,6 +651,7 @@ internal sealed class LoomUI : MonoBehaviour
         GUI.DrawTexture(panel, panelTex);
         BossDef b = s.Current;
         GUI.Label(new Rect(panel.x, panel.y + 18, pw, 56), b.DisplayName, titleStyle);
+        GUI.Label(new Rect(panel.x, panel.y + 73f, pw, 40f), $"<color=#ffda82>{bindingHint}</color>", cancelStyle);
         string[] colors = { "#f2f2ea", "#f0c75a", "#d9473c" };
         for (int t = 0; t < 3; t++)
         {
@@ -679,7 +700,8 @@ internal sealed class LoomUI : MonoBehaviour
     private int resultControl;
     private bool resultWasRelinquished;
     private float resultSince;
-    private bool fallbackPrompt;
+    private enum ResultPhase { Reveal, Wait, Dismiss }
+    private ResultPhase fallbackPhase;
 
     /// <summary>结算开着（大厅的交互要等它）。</summary>
     internal bool ResultBusy => resultOpen;
@@ -687,7 +709,7 @@ internal sealed class LoomUI : MonoBehaviour
     /// <summary>结算是游戏界面做的那个（不是退回的简易结算）。</summary>
     internal bool ResultNative => resultOpen && resultNative;
 
-    internal bool ResultWaiting => resultOpen && (resultNative ? PantheonResultScreen.Waiting : fallbackPrompt);
+    internal bool ResultWaiting => resultOpen && (resultNative ? PantheonResultScreen.Waiting : fallbackPhase == ResultPhase.Wait);
 
     /// <summary>回到门前以后弹出结算（照前作 BossDoorChallengeCompleteUI）。按任意键关掉。</summary>
     internal void ShowResult(PantheonResult r)
@@ -704,7 +726,7 @@ internal sealed class LoomUI : MonoBehaviour
         resultOpen = true;
         result = r;
         resultSince = Time.unscaledTime;
-        fallbackPrompt = false;
+        fallbackPhase = ResultPhase.Reveal;
         PantheonResultScreen.ContinueForTest = false;
         // 打开前操作已经在别人手里（例如游戏让大黄蜂坐在长椅上）：不再收一次、关结算时也不替别人交还（审查）。
         // RelinquishControl 每调一次都会把 ControlVersion 加一，原来拿着操作的那方再交还时版本对不上，就交还不了（Codex 复查）。
@@ -737,7 +759,7 @@ internal sealed class LoomUI : MonoBehaviour
         FinishResult(why);
     }
 
-    private void FinishResult(string why, bool deferInput = false)
+    private void FinishResult(string why)
     {
         if (!resultOpen)
         {
@@ -753,39 +775,8 @@ internal sealed class LoomUI : MonoBehaviour
         resultPd = null;
         HeroController? hero = resultHero;
         resultHero = null;
-        bool wasRelinquished = resultWasRelinquished;
-        int controlVer = resultControl;
-        try
-        {
-            if (hero != null && !wasRelinquished && ReferenceEquals(hero, HeroController.instance) && HeroController.ControlVersion == controlVer && hero.controlReqlinquished)
-            {
-                bool inIdleLobby = ModeController.Instance?.State == LoomState.Lobby
-                    && GameManager.UnsafeInstance is { IsInSceneTransition: false };
-                if (inIdleLobby && deferInput)
-                {
-                    // 简易结算面板在按键同帧关闭：先解除控制占用，下一帧再放开输入，避免关闭按键同帧触发跳跃或挥针。
-                    hero.RegainControl(allowInput: false);
-                    CoreLoop.InvokeNext(() =>
-                    {
-                        if (hero != null && ReferenceEquals(hero, HeroController.instance)
-                            && !hero.controlReqlinquished && !hero.acceptingInput
-                            && ModeController.Instance?.State == LoomState.Lobby
-                            && GameManager.UnsafeInstance is { IsInSceneTransition: false })
-                        {
-                            hero.AcceptInput();
-                        }
-                    });
-                }
-                else
-                {
-                    hero.RegainControl(allowInput: inIdleLobby);
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 结算后交还操作出错 / returning control after the result failed: {e.Message}");
-        }
+        if (!resultWasRelinquished)
+            RestoreMenuControl(hero, resultControl);
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿结算结束 / pantheon result closed ({why})");
     }
 
@@ -805,15 +796,18 @@ internal sealed class LoomUI : MonoBehaviour
             }
             return;
         }
-        // 和原生结算一样，提示出现的下一帧才接收新按键。
-        if (!fallbackPrompt)
+        // 显示提示、接收新按键、交还控制分三帧。暂停、跳跃和挥针都可能使用同一按键。
+        switch (fallbackPhase)
         {
-            fallbackPrompt = Time.unscaledTime - resultSince >= PantheonResultScreen.DisplaySeconds;
-            return;
-        }
-        if (PantheonResultScreen.ContinuePressed())
-        {
-            FinishResult("key / 按键", deferInput: true);
+            case ResultPhase.Reveal when Time.unscaledTime - resultSince >= PantheonResultScreen.DisplaySeconds:
+                fallbackPhase = ResultPhase.Wait;
+                break;
+            case ResultPhase.Wait when PantheonResultScreen.ContinuePressed():
+                fallbackPhase = ResultPhase.Dismiss;
+                break;
+            case ResultPhase.Dismiss:
+                FinishResult("key / 按键");
+                break;
         }
     }
 
@@ -840,7 +834,7 @@ internal sealed class LoomUI : MonoBehaviour
         {
             GUI.Label(new Rect(panel.x, panel.y + 352, pw, 70), $"<size=52><color=#ffda82>{L.Get("PAN_RESULT_HITLESS")}</color></size>", titleStyle);
         }
-        if (fallbackPrompt)
+        if (fallbackPhase == ResultPhase.Wait)
         {
             GUI.Label(new Rect(panel.x, panel.y + ph - 80, pw, 50), $"<size=26><color=#aaaaaa>{L.Get("PAN_RESULT_KEY")}</color></size>", titleStyle);
         }
@@ -854,9 +848,22 @@ internal sealed class LoomUI : MonoBehaviour
         {
             return;
         }
+        // 暂停菜单字体含游戏自己的语言回退。缺少模板时才创建字体，借用的字体不能销毁。
+        Font? font = null;
         try
         {
-            font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "STHeiti", "SimHei", "Noto Sans CJK SC", "Arial" }, 28);
+            var manager = UIManager.instance;
+            if (manager != null && manager.pauseMenuScreen != null)
+                font = manager.pauseMenuScreen.GetComponentInChildren<UnityEngine.UI.Text>(true)?.font;
+            if (font == null)
+            {
+                // Linux 上传入一组候选时，首个字体不存在会导致整页没有文字。
+                string[] installed = Font.GetOSInstalledFontNames();
+                string[] families = { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "STHeiti", "SimHei", "Noto Sans CJK SC", "Droid Sans Fallback", "Arial", "DejaVu Sans" };
+                string? family = Array.Find(families, candidate => Array.IndexOf(installed, candidate) >= 0);
+                if (family != null)
+                    font = ownedFont = Font.CreateDynamicFontFromOSFont(family, 28);
+            }
         }
         catch (Exception e)
         {
@@ -924,7 +931,7 @@ internal sealed class LoomUI : MonoBehaviour
             }
             else if (board != null && fallbackPanel)
             {
-                if (board.DrawFallback(Screen.width / scale, panelTex!, titleStyle!, rowStyle!, cancelStyle!))
+                if (board.DrawFallback(Screen.width / scale, panelTex!, titleStyle!, rowStyle!, rowSelStyle!, cancelStyle!))
                     CloseChallenge(false);
             }
             else if (BindingPanel && fallbackPanel)

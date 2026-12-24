@@ -158,6 +158,7 @@ internal sealed partial class ModeController : MonoBehaviour
 
     /// <summary>回到门前以后要弹出的结算。</summary>
     private PantheonResult? pendingResult;
+    internal VictoryMarks Awards { get; } = new();
 
     /// <summary>连战期间不记单场战绩。</summary>
     private bool runFight;
@@ -517,8 +518,14 @@ internal sealed partial class ModeController : MonoBehaviour
         singleWinCommitted = true;
         CountAttempt();
         BossRecord r = GodhomePlugin.Instance.Records.Get(CurrentBoss.Id);
+        bool first = r.ClearsAt(CurrentTier) == 0;
+        float best = r.BestAt(CurrentTier);
         r.RecordWin(CurrentTier, pendingWinDuration);
         r.FirstClearUtc ??= DateTime.UtcNow.ToString("o");
+        if (first || best < 0f || pendingWinDuration < best)
+        {
+            Awards.Single(CurrentBoss, CurrentTier, first);
+        }
     }
 
     /// <summary>
@@ -558,8 +565,23 @@ internal sealed partial class ModeController : MonoBehaviour
         run.ClearCommitted = true;
         lastDefeats.Remove(run.Def);
         PantheonRecord rec = GodhomePlugin.Instance.Records.Pantheon(run.Def.Id);
+        bool first = !rec.Completed;
+        bool newCrown = first || (!run.Damaged && !rec.NoHits) || (run.Bindings == Binding.All && !rec.AllBindings);
+        bool faster = rec.BestTime < 0f || run.Elapsed < rec.BestTime;
+        Binding earned = run.Bindings;
+        foreach (Binding mark in PantheonMenu.Order)
+        {
+            if (rec.Bound(mark))
+            {
+                earned &= ~mark;
+            }
+        }
         rec.Attempts++;
         rec.RecordClear(run.Bindings, run.Damaged, run.Elapsed);
+        if (newCrown || earned != Binding.None || faster)
+        {
+            Awards.Pantheon(run.Def, earned, newCrown, first);
+        }
     }
 
     private void LeaveWon()
@@ -736,6 +758,7 @@ internal sealed partial class ModeController : MonoBehaviour
         WorkshopBindings = Binding.None;
         lastStatueBoss = null;
         lastDefeats.Clear();
+        Awards.Reset();
         Step("hero recovery", heroRecovery.Clear);
         Step("bindings", () => Bindings.Clear("mode reset / 模式重置"));
         Step("snapshot", SaveGuard.Clear);
@@ -1029,6 +1052,7 @@ internal sealed partial class ModeController : MonoBehaviour
         if (State == LoomState.Lobby && LoomUI.Instance != null)
         {
             LoomUI.Instance.ShowResult(r);
+            Awards.AfterResult(r.Def);
         }
     }
 
@@ -1099,6 +1123,7 @@ internal sealed partial class ModeController : MonoBehaviour
     /// </summary>
     private void BeginBoss(BossDef b, bool firstFight, GameManager.SceneLoadInfo? redirect)
     {
+        Awards.Leave();
         CurrentBoss = b;
         fightSerial++;
         singleWinCommitted = false;

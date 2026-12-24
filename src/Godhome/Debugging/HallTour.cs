@@ -7,6 +7,7 @@ using System.Text;
 using BepInEx;
 using GlobalEnums;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace Godhome;
 
@@ -119,6 +120,7 @@ internal static class HallTour
             float feet = hero.GetComponent<Collider2D>().bounds.min.y;
             Check(moved && Mathf.Abs(p.x - expect.x) < 0.5f && Mathf.Abs(feet - expect.y) < 0.15f
                 && !Sanctum.Busy && !hero.controlReqlinquished && hero.acceptingInput && hero.GetComponent<MeshRenderer>().enabled
+                && hero.HasAnimationControl && !hero.ForceWalkingSound && hero.Body.gravityScale > 0f
                 && cc != null && Mathf.Abs(cc.transform.position.y - expect.y - Sanctum.CamAbove) < 0.5f,
                 $"{gateName} → ({p.x:0.0}, {feet:0.0})，预期 / expected ({expect.x:0.0}, {expect.y:0.0})，{Where()}");
             yield return Shot(name);
@@ -164,11 +166,12 @@ internal static class HallTour
             Check(cleanBench >= 2 && benchNow.IndexOf("moss", StringComparison.OrdinalIgnoreCase) < 0, $"长椅换成没有青苔的织者长椅（本体和 Lit）/ bench and Lit without moss: {benchNow}");
             // 音效和图集同时借（不挡黑幕）：最多再等 10 秒。
             until = Time.unscaledTime + 10f;
-            while (Time.unscaledTime < until && SanctumAudio.LeverClip == null && SanctumAudio.Holding)
+            while (Time.unscaledTime < until && !SanctumAudio.Loaded && SanctumAudio.Holding)
             {
                 yield return null;
             }
             Check(SanctumAudio.LeverClip != null, $"拉杆原版音效借到了 / lever sound loaded: {SanctumAudio.Note}");
+            Check(SanctumAudio.Loaded, $"机关和奖记音效 / passage and award sounds: {SanctumAudio.Note}");
             var gates = UnityEngine.Object.FindObjectsByType<SilkGate>(FindObjectsSortMode.None);
             Check(gates.Length == 17, $"升降台和丝门 / lifts and gates: {gates.Length}");
             foreach (SilkGate g in gates)
@@ -177,6 +180,11 @@ internal static class HallTour
                 Check(box.isTrigger && Mathf.Abs(box.bounds.min.y - g.transform.position.y) < 0.02f && box.size.x >= 4f
                     && (!g.IsLift || g.Driver != null && g.OtherEnd?.OtherEnd == g),
                     $"门槛与升降 / threshold and lift: {g.name} {box.size}");
+                var landing = g.OtherEnd;
+                float stride = g.IsLift ? 0f : g.FaceRight ? Sanctum.LandingOffset : -Sanctum.LandingOffset;
+                Check(landing != null && landing != g && landing.IsLift == g.IsLift
+                    && Vector2.Distance((Vector2)landing.transform.position + Vector2.right * stride, g.Target) < 0.01f,
+                    $"目的地与落点 / destination and landing: {g.name} → {landing?.name}");
             }
             Log("界面结构 / UI dump: " + UiDump.Write(Path.Combine(dir, "ui-dump.txt")));
             if (!Sanctum.Built || Sanctum.Statues.Count == 0)
@@ -445,6 +453,9 @@ internal static class HallTour
                 Check(board.Menu.Open && board.RowCount == StatueCatalog.All.Sum(s => s.Variants.Count),
                     $"总览包含所有形态 / summary rows {board.RowCount}");
                 yield return Shot("records-ui", ui: true);
+                if (!Same() || board == null || mc.State != LoomState.Lobby)
+                    yield break;
+                Check(CheckRecordGrid(board), "逐项选择全部形态，核对三档战绩与返回导航 / record navigation, wins and best times for every form");
                 yield return Puppet.CheckPointer((ok, what) => Check(ok, "挑战记录 / records: " + what));
                 if (!Same() || board == null || mc.State != LoomState.Lobby)
                     yield break;
@@ -514,6 +525,8 @@ internal static class HallTour
             Check(ChallengeMenu.TitleText == target.Current.DisplayName && ChallengeMenu.TierText(0) == L.Get("TIER_0") && ChallengeMenu.TierText(1) == L.Get("TIER_1") && ChallengeMenu.TierText(2) == L.Get("TIER_2"),
                 $"面板文字 / menu text: {ChallengeMenu.TitleText} | {ChallengeMenu.TierText(0)} | {ChallengeMenu.TierText(1)} | {ChallengeMenu.TierText(2)}");
             Check(ChallengeMenu.Selected == 0, $"默认选中第一档 / first tier selected: {ChallengeMenu.Selected}");
+            string expectedBindings = mc.WorkshopBindings == Binding.None ? "" : L.F("PAN_BOUND_N", Bindings.Describe(mc.WorkshopBindings));
+            Check(ChallengeMenu.BindingText == expectedBindings, $"长廊束缚 / active workshop bindings: {ChallengeMenu.BindingText}");
             yield return Shot("challenge", ui: true);
             if (!SameMenu())
             {
@@ -724,6 +737,53 @@ internal static class HallTour
                 GodhomePlugin.Log.LogInfo("[Godhome] 巡视后退出游戏 / quitting after the hall tour");
                 Application.Quit();
             }
+        }
+    }
+
+    private static bool CheckRecordGrid(SanctumBoard board)
+    {
+        var events = EventSystem.current;
+        var forms = StatueCatalog.All.SelectMany(s => s.Variants).ToList();
+        if (events == null || board.Menu.Root == null || board.Menu.State != MenuClone.Phase.Open)
+            return false;
+        var root = board.Menu.Root.transform;
+        var tiles = root.GetComponentsInChildren<RecordTile>();
+        if (tiles.Length != forms.Count || tiles.Length == 0)
+            return false;
+        var previous = events.currentSelectedGameObject;
+        int count = GodhomePlugin.Instance.Records.Bosses.Count;
+        string TextAt(string path) => root.Find(path).GetComponent<UnityEngine.UI.Text>().text.TrimEnd('\n');
+        bool Move(MoveDirection direction) => ExecuteEvents.Execute(events.currentSelectedGameObject,
+            new AxisEventData(events) { moveDir = direction }, ExecuteEvents.moveHandler);
+        try
+        {
+            tiles[0].Select();
+            for (int i = 0; i < forms.Count; i++)
+            {
+                BossDef boss = forms[i];
+                if (i > 0 && !Move(MoveDirection.Right))
+                    return false;
+                if (events.currentSelectedGameObject != tiles[i].gameObject || board.Current != boss
+                    || TextAt("Enemy") != (L.IsChinese ? boss.NameZh : boss.NameEn))
+                    return false;
+                GodhomePlugin.Instance.Records.Bosses.TryGetValue(boss.Id, out var record);
+                for (int tier = 0; tier < 3; tier++)
+                {
+                    int wins = record?.ClearsAt(tier) ?? 0;
+                    float best = record?.BestAt(tier) ?? -1f;
+                    string time = wins > 0 && best >= 0f && !float.IsInfinity(best) ? L.Time(best) : "—";
+                    if (TextAt("Wins " + tier) != wins.ToString() || TextAt("Best " + tier) != time)
+                        return false;
+                }
+            }
+            return Move(MoveDirection.Down) && events.currentSelectedGameObject == board.Menu.Screen!.backButton.gameObject
+                && Move(MoveDirection.Up) && board.Current == forms[forms.Count - 1]
+                && events.currentSelectedGameObject == tiles[tiles.Length - 1].gameObject
+                && GodhomePlugin.Instance.Records.Bosses.Count == count;
+        }
+        finally
+        {
+            events.SetSelectedGameObject(previous);
         }
     }
 

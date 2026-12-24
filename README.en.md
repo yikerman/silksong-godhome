@@ -25,7 +25,9 @@ Your normal saves are not touched: the mod only changes things inside this save.
 | ![Statues of different sizes](docs/img/readme/loom-gallery.jpg) | ![The lift at the entrance](docs/img/readme/loom-lift.jpg) |
 | Press Up at a statue to choose a difficulty. Strike the lever to switch forms. The light above it marks the selected form. | Press Up to ride the lift. Release the key before riding back. |
 | ![Choosing a difficulty](docs/img/readme/statue-challenge.jpg) | ![A boss fight](docs/img/readme/boss-fight.jpg) |
-| Each tier tracks wins and best times separately. | Return to the statue or pantheon door after the challenge. |
+| Check your bindings before you pick a tier. | Return to the statue or pantheon door after the challenge. |
+| ![Challenge Records at the scroll rack](docs/img/readme/loom-records.jpg) | ![The Pantheon of Pharloom](docs/img/readme/loom-summit.jpg) |
+| Choose a portrait to see wins and best times for that form. | Look for the gold gate between the silk curtains on the top floor. |
 
 ## Features
 
@@ -33,9 +35,11 @@ Your normal saves are not touched: the mod only changes things inside this save.
   - **Plain Weave**: the original difficulty.
   - **Double Weave**: you take double damage.
   - **Severed Thread**: one hit and you die.
-- **Statue records** show victories and best times for each opponent and tier. Reopening the same fight selects the last tier you played.
+- **Challenge Records** are on the scroll rack at the west end of the lower gallery. Use the directional controls or mouse to browse 56 forms and their wins and best times per tier. After a first victory or a new best time, the board opens on the updated entry once.
+- **Statues** light a lamp the first time you beat a tier. Each fight shows active bindings before you start. Reopening the same fight selects the last tier you played. Three threads on the cocoon above the bench trace your progress through the tiers.
 - From the **pause menu**, retry the current fight or end the challenge and return to the lobby. A statue retry counts as a new attempt with the same tier and bindings.
 - **Five pantheons**: the Needle, the Performer, the Singer and the Watcher have 12 fights each, with a rest stop after the sixth. Clear all four to open the fifth, the Pantheon of Pharloom: 48 fights with a rest stop every six. A results screen at the end shows the crest from your last fight, the bindings you used and your time, with a mark for a hitless run.
+- Check **run progress** on the pause menu. A knot beside the bench at each rest stop lights up for each section cleared. Newly earned seals light up above the door after the results screen. Clear the first four pantheons and approach the fifth door to see its seal lift.
 - To practise one fight in a pantheon, choose **Retry Battle** while paused. You start that fight again with the same health, Silk, gear and supplies you had when you entered. Temporary buffs expire. The entire run becomes practice and cannot set records or unlock doors or rewards. Start a fresh run at the gate to compete again.
 - Each gate shows where you last fell during this session. Clearing that pantheon removes the note. Practice runs and voluntary exits leave it unchanged.
 - **After a win** you usually have three seconds to Bind if you have enough Silk. A Bind in progress gets up to 1.5 more seconds. The pantheon clock skips this interval and rest stops, resuming on entry to the next fight.

@@ -36,7 +36,7 @@ internal static class PantheonMenu
             {
                 if (d != null)
                 {
-                    d.Refresh();
+                    AtriumLayout.UpdateThirdMark(d);
                 }
             }
         }

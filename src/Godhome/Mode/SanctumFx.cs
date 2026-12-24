@@ -62,6 +62,7 @@ internal sealed class SanctumMotes : MonoBehaviour
     internal float MinSize;
     internal float MaxSize;
     internal float Speed;
+    internal bool FromPoint;
     internal Material? Material;
     internal int SortingLayer;
     internal int SortingOrder;
@@ -92,8 +93,8 @@ internal sealed class SanctumMotes : MonoBehaviour
             // 越远，透视越会把相邻楼层拉入画面。远景上下都多留空。
             SanctumLayout.Motes(t, new Rect(x, floor + 1.45f, width, 9.35f), 6.4f, mist,
                 Mathf.RoundToInt(width * 0.46f), 0.06f, 0.1f, -0.15f);
-            SanctumLayout.Motes(t, new Rect(x, floor + 0.65f, width, 11f), 1.65f, SanctumLayout.Gold(0.6f),
-                Mathf.RoundToInt(width * 0.73f), 0.066f, 0.124f, 0.29f);
+            SanctumLayout.Motes(t, new Rect(x, floor + 0.65f, width, 11f), 1.65f, SanctumLayout.Gold(0.49f),
+                Mathf.RoundToInt(width * 0.44f), 0.066f, 0.124f, 0.29f);
             SanctumLayout.Motes(t, new Rect(x, floor + 1.2f, width, 11.1f), -3.8f, SanctumLayout.Silk(0.21f),
                 Mathf.RoundToInt(width * 0.19f), 0.17f, 0.33f, -0.23f);
         }
@@ -129,14 +130,14 @@ internal sealed class SanctumMotes : MonoBehaviour
         float Vary(float low, float high) => Mathf.Lerp(low, high, (float)rng.NextDouble());
         for (int i = 0; i < Count; i++)
         {
-            bool silk = Z > 0f && Z < 5f && rng.Next(6) == 0;
+            bool silk = FromPoint ? rng.Next(3) == 0 : Z > 0f && Z < 5f && rng.Next(6) == 0;
             float x = Area.width * ((i + Vary(0f, 1f)) / Count - 0.5f);
             motes[i] = new Mote
             {
                 X = x,
                 Z = Vary(-0.42f, 0.42f),
                 Height = Vary(0f, 1f),
-                Rise = Speed * Vary(0.58f, 1.35f) * (silk ? -1f : 1f) / Area.height,
+                Rise = Speed * Vary(0.58f, 1.35f) * (silk && !FromPoint ? -1f : 1f) / Area.height,
                 Sway = Mathf.Min(Area.width * 0.5f - Mathf.Abs(x), Vary(0.32f, 0.92f) * (Z < 0f ? 1.8f : 1f)),
                 Phase = Vary(0f, 2f * Mathf.PI),
                 Rate = Vary(0.32f, 0.79f),
@@ -181,7 +182,9 @@ internal sealed class SanctumMotes : MonoBehaviour
             float drift = Mathf.Sin(m.Phase * 0.61f + m.Tilt);
             m.Height = Mathf.Repeat(m.Height + m.Rise * (1f + 0.32f * drift) * dt, 1f);
             float sway = 0.78f * Mathf.Sin(m.Phase) + 0.22f * drift;
-            Vector3 center = new(m.X + m.Sway * sway, (m.Height - 0.5f) * Area.height, m.Z);
+            // 檐口或灯芯落下的微尘先集中在悬点附近，再向两侧散开。
+            float spread = FromPoint ? 1f - m.Height * m.Height : 1f;
+            Vector3 center = new((m.X + m.Sway * sway) * spread, (m.Height - 0.5f) * Area.height, m.Z * spread);
             Vector3 right = Vector3.right * m.Radius;
             Vector3 up = Vector3.up * m.Radius;
             if (m.Silk)

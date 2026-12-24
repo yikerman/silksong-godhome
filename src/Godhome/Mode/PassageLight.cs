@@ -8,24 +8,52 @@ namespace Godhome;
 internal sealed class PassageLight : MonoBehaviour
 {
     private readonly List<(SpriteRenderer Sprite, float Idle, float Near, float Lit)> lights = new();
-    private readonly List<(Transform Panel, Vector3 Closed, Vector3 Open)> panels = new();
+    private readonly List<(Transform Panel, Vector3 Closed, float Travel, float Delay)> panels = new();
     private float open;
     private float charge;
     private bool near;
-    private GameObject? arrival;
+    private bool crossing;
+    private bool closing;
+    private GameObject? dust;
 
-    internal void Arrive(Vector2 target)
-    {
-        if (arrival == null)
-        {
-            arrival = TravelEffect.Create(transform, TravelPhase.DoorArrival);
-            arrival.transform.position = target;
-        }
-        arrival.SetActive(true);
-    }
-    internal bool Charging { get; set; }
+    internal bool Activated => near || crossing;
+    internal bool WindingUp { set => crossing = value; }
 
     internal void Focus(bool value) => near = value;
+
+    internal void OpenDoor()
+    {
+        crossing = true;
+        closing = false;
+        SanctumAudio.Slide(transform.position, opening: true);
+    }
+
+    internal void PrepareExit()
+    {
+        crossing = true;
+        closing = false;
+        charge = 1f;
+        Apply();
+    }
+
+    internal void CloseDoor()
+    {
+        crossing = false;
+        closing = true;
+        SanctumAudio.Slide(transform.position, opening: false);
+    }
+
+    internal void ResetDoor() => crossing = false;
+
+    private void Impact()
+    {
+        CameraFeedback.Shake(global::GlobalSettings.Camera.TinyShake, this);
+        if (dust == null)
+        {
+            dust = TravelEffect.Create(transform, TravelPhase.DoorArrival);
+        }
+        dust.SetActive(true);
+    }
 
     internal static PassageLight Install(SilkGate gate)
     {
@@ -71,13 +99,17 @@ internal sealed class PassageLight : MonoBehaviour
                 f - 0.29f, 1.25f, 0.58f, 0.99f, Stone, flip: side < 0);
             if (leaf != null)
             {
-                Vector3 start = leaf.transform.position;
-                panels.Add((leaf.transform, start, start + Vector3.right * (side * 1.09f)));
+                panels.Add((leaf.transform, leaf.transform.position, side * 1.19f, side < 0 ? 0.24f : 0.31f));
             }
             PutBottom(t, "weave_gate", "song_gate_0000_2_open", sx, f - 0.25f, 1.04f, 0.53f, 0.91f, Stone, flip: side > 0);
             PutBottom(t, "weave", "Crest_Shrine_walls_extra_0001_1_thin_pillar", sx, f - 0.22f, 0.77f, 0.73f, 0.91f, Stone, flip: side > 0);
-            Light(Put(t, "weaver_rune_gate", "B_shrine_weaver_rune_0001_b2", x + side * 1.43f,
-                f + 3.5f, 0.72f, 0.55f, 0.8f, shine, flip: side > 0), 0.44f, 0.7f, 1f);
+            var rune = Put(t, "weaver_rune_gate", "B_shrine_weaver_rune_0001_b2", x + side * 1.43f,
+                f + 3.5f, 0.72f, 0.55f, 0.8f, shine, flip: side > 0);
+            if (rune != null)
+            {
+                Light(rune, 0.34f, 0.84f, 1f);
+                panels.Add((rune.transform, rune.transform.position, side * 0.83f, side < 0 ? 0f : 0.11f));
+            }
         }
         PutBottom(t, "weave", "weaver_lift_deatails_0002_1_harp_arch_cut", x, f + 6.84f, 0.75f, 0.95f, 1f, Stone);
         Put(t, "weave", "weaver_heat_lamp_core_anim0000", x, f + 8.3f, 0.62f, 0.51f, 0f, shine);
@@ -95,6 +127,9 @@ internal sealed class PassageLight : MonoBehaviour
                 3.5f, 0.91f, 1.13f, Stone, flip: right);
             PutBottom(t, "weave", "weaver_lift_deatails_0003_1", x + side * 3f,
                 f - 0.79f, 1.66f, 0.53f, 0.81f, Stone, flip: right);
+            PutBottom(t, "weave", "weaver_lift_deatails_0003_1_short", x + side * 4.46f,
+                f - 2.94f, up ? -3.14f : -2.54f, 0.54f, up ? 0.88f : 0.78f,
+                new Color(0.009f, 0.012f, 0.023f, 0.87f), flip: right);
             float crack = x + side * 1.99f;
             Put(t, atlas, "weaver_lift_deatails_0001_1", crack, f - 0.68f, 0.2f, 0.68f, 1.04f, Stone, flip: right);
             Light(Put(t, atlas, "weaver_lift_deatails_0001_1glow", crack, f - 0.27f, 0.14f, 0.68f, 1.06f,
@@ -142,15 +177,21 @@ internal sealed class PassageLight : MonoBehaviour
 
     private void Update()
     {
-        float target = near || Charging ? 1f : 0f;
-        float power = Charging ? 1f : 0f;
+        float target = near || crossing ? 1f : 0f;
+        float power = crossing ? 1f : 0f;
         if (target == open && power == charge)
         {
             return;
         }
-        open = Mathf.MoveTowards(open, target, Time.deltaTime * 2.95f);
-        charge = Mathf.MoveTowards(charge, power, Time.deltaTime * (Charging ? 6.25f : 2.5f));
+        open = Mathf.MoveTowards(open, target, Time.deltaTime * 5f);
+        float old = charge;
+        charge = Mathf.MoveTowards(charge, power, Time.deltaTime / (crossing ? 0.34f : 0.28f));
         Apply();
+        if ((crossing && old < 0.88f && charge >= 0.88f) || (closing && charge == 0f))
+        {
+            closing = false;
+            Impact();
+        }
     }
 
     private void Apply()
@@ -163,9 +204,11 @@ internal sealed class PassageLight : MonoBehaviour
             color.a = Mathf.Lerp(Mathf.Lerp(rest, approach, u), full, v);
             sprite.color = color;
         }
-        foreach (var (panel, closed, opened) in panels)
+        foreach (var (panel, rest, travel, delay) in panels)
         {
-            panel.position = Vector3.Lerp(closed, opened, u);
+            float p = Mathf.Clamp01((charge - delay) / (1f - delay));
+            float slide = Mathf.SmoothStep(0f, 1f, p) + 0.08f * Mathf.Sin(Mathf.PI * p) * p;
+            panel.position = rest + Vector3.right * (travel * slide);
         }
     }
 }

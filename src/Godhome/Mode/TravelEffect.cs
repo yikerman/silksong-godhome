@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 using static Godhome.SanctumLayout;
 
@@ -27,44 +26,48 @@ internal sealed class TravelEffect : MonoBehaviour
     internal Collider2D? Slab;
     private Collider2D? rider;
     private SpriteRenderer? flash;
-    private SpriteRenderer[] sparks = Array.Empty<SpriteRenderer>();
-    private float start;
-    private bool waitingForReveal;
+    private SpriteRenderer? lattice;
+    private SpriteRenderer? core;
     private SpriteRenderer? rim;
     private Vector3 rimScale;
+    private LiftDust? rear;
+    private LiftDust? front;
+    private float start;
+
+    private static SpriteRenderer? Lit(SpriteRenderer? sr)
+    {
+        if (sr != null && Sanctum.ScreenLight != null)
+        {
+            sr.sharedMaterial = Sanctum.ScreenLight;
+        }
+        return sr;
+    }
 
     private void Awake()
     {
         Vector3 p = transform.position;
-        float size = phase switch
-        {
-            TravelPhase.Charge => 10f,
-            TravelPhase.DoorArrival => 19f,
-            _ => 47f,
-        };
         if (phase is TravelPhase.Arrival or TravelPhase.DoorArrival)
         {
-            rim = Glow(transform, p.x, p.y + 0.06f, -0.3f, 12f, 1.5f, Color.clear);
+            front = LiftDust.Create(transform, phase, front: true);
+            rim = Lit(Glow(transform, p.x, p.y + 0.09f, -0.3f, 9.8f, 1.31f, Color.clear));
             if (rim != null)
             {
                 rimScale = rim.transform.localScale;
             }
         }
-        flash = Glow(transform, p.x, p.y + 1.26f, -0.21f, size, size * 0.87f, Color.clear);
-        if (phase != TravelPhase.Departure && SanctumArt.Get("core_glows", "lantern_glow_000") is Sprite spark)
+        if (phase is TravelPhase.Charge or TravelPhase.Arrival)
         {
-            sparks = new SpriteRenderer[phase == TravelPhase.Charge ? 21 : 32];
-            for (int i = 0; i < sparks.Length; i++)
+            rear = LiftDust.Create(transform, phase, front: false);
+        }
+        if (phase != TravelPhase.DoorArrival)
+        {
+            // 充能的光留在角色身后。落台闪光只短暂越过角色，余光贴在站台与符纹上。
+            lattice = Lit(Put(transform, "weaver_lift", "weaver_lift_glows_0000_1", p.x, p.y + 2.79f,
+                0.8f, 0.88f, 0.97f, Color.clear));
+            core = Lit(Glow(transform, p.x, p.y + 1.7f, 0.48f, 11.6f, 14.3f, Color.clear));
+            if (phase != TravelPhase.Charge)
             {
-                var dot = new GameObject("Mote");
-                dot.transform.SetParent(transform, false);
-                dot.transform.localScale = Vector3.one * (0.14f + 0.033f * (i % 5));
-                var sr = dot.AddComponent<SpriteRenderer>();
-                sr.sprite = spark;
-                sr.color = Color.clear;
-                sr.sortingLayerID = Sanctum.RefLayer;
-                sr.sortingOrder = Sanctum.RefOrder + 1;
-                sparks[i] = sr;
+                flash = Lit(Glow(transform, p.x, p.y + 1.56f, -0.22f, 23f, 19.2f, Color.clear));
             }
         }
     }
@@ -72,84 +75,69 @@ internal sealed class TravelEffect : MonoBehaviour
     private void OnEnable()
     {
         start = Time.time;
-        if (phase == TravelPhase.DoorArrival)
+        SanctumAudio.Travel(transform.position, phase);
+        switch (phase)
         {
-            waitingForReveal = true;
-            return;
-        }
-        if (phase == TravelPhase.Departure)
-        {
-            CameraFeedback.Shake(global::GlobalSettings.Camera.SmallShake, this);
-            // WeaverLift 关掉重力后才穿板，落地前重新启用。只忽略乘客与这一块楼板的碰撞。
-            rider = HeroController.instance.GetComponent<Collider2D>();
-            if (Slab != null)
-            {
-                Physics2D.IgnoreCollision(rider, Slab, true);
-            }
-        }
-        else
-        {
-            if (phase == TravelPhase.Arrival)
-            {
+            case TravelPhase.Charge:
+                CameraFeedback.Shake(global::GlobalSettings.Camera.TinyShake, this);
+                break;
+            case TravelPhase.Departure:
+                CameraFeedback.Shake(global::GlobalSettings.Camera.SmallShake, this);
+                // 只忽略乘客与这一块楼板。原生升降控制器在到站重现前关闭出发效果。
+                rider = HeroController.instance.GetComponent<Collider2D>();
+                if (Slab != null)
+                {
+                    Physics2D.IgnoreCollision(rider, Slab, true);
+                }
+                break;
+            case TravelPhase.Arrival:
                 CameraFeedback.Shake(global::GlobalSettings.Camera.AverageShakeQuick, this, vibrate: true);
-            }
-            SanctumAudio.PlayGate(transform.position, isLift: true, landing: phase == TravelPhase.Arrival);
+                break;
         }
-        Paint();
+        Paint(0f);
     }
 
     private void Update()
     {
-        Paint();
+        float t = Time.time - start;
+        if ((phase == TravelPhase.Arrival && t > 1.3f) || (phase == TravelPhase.DoorArrival && t > 0.52f))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+        Paint(t);
     }
 
-    private void Paint()
+    private void Paint(float t)
     {
-        if (waitingForReveal)
+        float power = phase switch
         {
-            // 门的落地反馈要等黑幕透出目的地，不能延后还权。
-            if (GameManager.instance.IsGamePaused() || (LoomUI.Instance != null && LoomUI.Instance.CoverAlpha > 0.64f))
-            {
-                return;
-            }
-            waitingForReveal = false;
-            start = Time.time;
-            CameraFeedback.Shake(global::GlobalSettings.Camera.SmallShake, this);
-            SanctumAudio.PlayGate(transform.position, isLift: false, landing: true);
-        }
-        float elapsed = Time.time - start;
-        bool charging = phase == TravelPhase.Charge;
-        float age = charging ? elapsed / SanctumLift.ChargeSeconds : elapsed / 0.54f;
-        float alpha = charging
-            ? Mathf.SmoothStep(0f, 0.69f, age)
-            : Mathf.SmoothStep(0.78f, 0f, elapsed / 0.28f);
+            TravelPhase.Charge => Mathf.SmoothStep(0f, 0.86f, t / SanctumLift.ChargeSeconds),
+            TravelPhase.Departure => Mathf.SmoothStep(1f, 0f, t / 0.2f),
+            _ => Mathf.SmoothStep(1f, 0f, (t - 0.04f) / 0.43f),
+        };
         if (flash != null)
         {
-            flash.color = new Color(1f, 0.94f, 0.73f, alpha);
+            float blink = Mathf.SmoothStep(1f, 0f, t / (phase == TravelPhase.Arrival ? 0.16f : 0.13f));
+            flash.color = new Color(1f, 0.91f, 0.62f, 0.74f * blink);
+        }
+        if (core != null)
+        {
+            core.color = new Color(1f, 0.93f, 0.69f, 0.77f * power);
+        }
+        if (lattice != null)
+        {
+            lattice.color = new Color(1f, 0.94f, 0.71f, power);
         }
         if (rim != null)
         {
-            float t = Mathf.Clamp01(elapsed / 0.34f);
-            float width = 1f - (1f - t) * (1f - t);
-            rim.transform.localScale = Vector3.Scale(rimScale, new Vector3(0.25f + width, 1f - t * 0.6f, 1f));
-            rim.color = new Color(1f, 0.92f, 0.68f, 0.85f * (1f - width));
+            float u = Mathf.Clamp01(t / 0.4f);
+            float width = u * (2f - u);
+            rim.transform.localScale = Vector3.Scale(rimScale, new Vector3(0.36f + width, 1f - u * 0.65f, 1f));
+            rim.color = new Color(1f, 0.92f, 0.68f, 1f - width);
         }
-        for (int i = 0; i < sparks.Length; i++)
-        {
-            float lane = Mathf.Sin(i * 8.43f);
-            float speed = 0.78f + 0.09f * (i % 6);
-            float u = Mathf.Clamp01((charging ? age - 0.028f * i : age) * speed);
-            float reach = charging ? 1f - u : u * (2f - u);
-            float x = lane * (0.7f + reach * 3.62f);
-            float y = 0.08f + u * (6.2f - Mathf.Abs(lane) * 2.3f);
-            SpriteRenderer spark = sparks[i];
-            spark.transform.localPosition = new Vector3(x, y, -0.33f);
-            spark.color = new Color(1f, 0.94f, 0.73f, Mathf.Sin(u * Mathf.PI));
-        }
-        if ((phase is TravelPhase.Arrival or TravelPhase.DoorArrival) && age > 1.32f)
-        {
-            gameObject.SetActive(false);
-        }
+        rear?.At(t);
+        front?.At(t);
     }
 
     private void OnDisable()

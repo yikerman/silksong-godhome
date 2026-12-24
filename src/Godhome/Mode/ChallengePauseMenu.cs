@@ -42,6 +42,7 @@ internal sealed class ChallengePauseMenu : MonoBehaviour
     private GameObject prompt = null!;
     private Text question = null!;
     private Text consequence = null!;
+    private Text progress = null!;
     private MenuButton cancel = null!;
     private MenuButton confirm = null!;
     private PauseChoice choice;
@@ -55,6 +56,10 @@ internal sealed class ChallengePauseMenu : MonoBehaviour
         Transform playMode = UIManager.instance.playModeMenuScreen.transform;
         MenuButton template = playMode.Find("Controls/ApplyButton").GetComponent<MenuButton>();
         Text description = playMode.Find("Content/NormalButton/DescriptionText").GetComponent<Text>();
+        progress = MenuClone.CloneText(description, transform, "Run Progress", new Vector2(0f, 510f),
+            new Vector2(2100f, 85f), 40, TextAnchor.MiddleCenter);
+        progress.gameObject.SetActive(false);
+
         MenuButton Button(string name, Transform parent, Action submit, Action back)
         {
             MenuButton button = Instantiate(template, parent, false);
@@ -117,6 +122,16 @@ internal sealed class ChallengePauseMenu : MonoBehaviour
         if (prompt == null)
         {
             Build();
+        }
+        var run = mode.Run;
+        progress.gameObject.SetActive(run != null);
+        if (run != null)
+        {
+            string stage = mode.State == LoomState.Rest
+                ? L.F("PAN_REST", run.Index, run.Def.Bosses.Count)
+                : L.F("PAN_BATTLE", run.Index + 1, run.Def.Bosses.Count);
+            progress.text = run.Def.DisplayName + "   ·   " + stage + (run.Practice ? "   ·   " + L.Get("PAN_PRACTICE") : "");
+            progress.color = run.Practice ? new Color(1f, 0.86f, 0.58f) : new Color(0.82f, 0.85f, 0.91f);
         }
         if (mode.CanRetry)
         {
@@ -186,6 +201,8 @@ internal sealed class ChallengePauseMenu : MonoBehaviour
 
     private void ResetMenu()
     {
+        if (progress != null)
+            progress.gameObject.SetActive(false);
         if (prompt != null && prompt.activeSelf)
         {
             prompt.SetActive(false);
@@ -213,14 +230,15 @@ internal sealed class ChallengePauseMenu : MonoBehaviour
         choice = action;
         bool run = mode.Run != null;
         bool practice = mode.Run is { Practice: true };
-        bool showNote = run && action == PauseChoice.Retry;
+        bool showNote = run && !practice && action == PauseChoice.Retry;
         question.text = action == PauseChoice.Retry
             ? L.F("PAUSE_RETRY_ASK", mode.CurrentBoss!.DisplayName)
-            : L.Get(run ? "PAUSE_ABANDON_RUN_ASK" : "PAUSE_ABANDON_ASK");
+            : L.Get(practice ? "PAUSE_END_PRACTICE_ASK" : run ? "PAUSE_ABANDON_RUN_ASK" : "PAUSE_ABANDON_ASK");
         question.rectTransform.anchoredPosition = new Vector2(0f, showNote ? 92f : 65f);
-        consequence.text = showNote ? L.Get(practice ? "PAN_PRACTICE" : "PAUSE_PRACTICE_NOTE") : "";
+        consequence.text = showNote ? L.Get("PAUSE_PRACTICE_NOTE") : "";
         SetLabel(cancel, "CH_CANCEL");
-        SetLabel(confirm, action == PauseChoice.Retry ? "PAUSE_CONFIRM_RETRY" : "PAUSE_CONFIRM_ABANDON");
+        SetLabel(confirm, action == PauseChoice.Retry ? "PAUSE_CONFIRM_RETRY"
+            : practice ? "PAUSE_END_PRACTICE" : "PAUSE_CONFIRM_ABANDON");
         controls.gameObject.SetActive(false);
         prompt.SetActive(true);
         UIManager.HighlightSelectableNoSound(cancel);

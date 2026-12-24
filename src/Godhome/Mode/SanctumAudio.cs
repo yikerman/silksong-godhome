@@ -1,240 +1,138 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
-using UnityEngine.ResourceManagement.ResourceLocations;
-using UnityEngine.ResourceManagement.ResourceProviders;
 
 namespace Godhome;
 
-/// <summary>
-/// [Godhome] 圣所的音效：运行时从游戏自己的音效包里借（不带任何音频文件，也不改游戏文件）。
-///
-/// 拉杆用游戏骨柄拉杆（Lever 组件，ant_17、bone_east_11 等场景）的受击音效：
-/// hitSound.Clip = Assets/Audio/SFX/Props/bone_switch.wav，音高 0.95–1.05，音量 1（UnityPy 读场景数据），
-/// 在 sfxstatic_assets_areabone.bundle 里。和图集一样走 Addressables 的 ProvideResource（和游戏共用、带引用计数），
-/// 待在大厅期间一直借着（音效在包里，包还掉音效就没了），离开大厅还掉。
-/// 播放照游戏的 Lever.Hit：AudioEvent.SpawnAndPlayOneShot（游戏默认的音源预制体和混音组）。
-/// </summary>
 internal static class SanctumAudio
 {
-    private static AsyncOperationHandle<AudioClip> door, lift, arrive;
-    private const string Group = "sfxstatic_assets_areabone";
-    private const string LeverClipPath = "Assets/Audio/SFX/Props/bone_switch.wav";
+    private const string Weaver = "sfxstatic_assets_areaweaver";
+    private const string Bone = "sfxstatic_assets_areabone";
 
-    private static IResourceLocation? location;
+    private static readonly Cue Lever = new(Bone, "Props/bone_switch");
+    private static readonly Cue Seat = new(Bone, "Props/bone_boulder_ground_impact");
+    private static readonly Cue DoorOpen = new(Weaver, "weaver_auto_slide_gate_open_start_on_flash");
+    private static readonly Cue DoorClose = new(Weaver, "weaver_auto_slide_gate_close");
+    private static readonly Cue Plate = new(Weaver, "weaver_lift_activate_on_button_2d");
+    private static readonly Cue LiftOff = new(Weaver, "weaver_lift_off_2d");
+    private static readonly Cue Land = new(Weaver, "weaver_lift_arrive_2d");
+    private static readonly Cue Inscribe = new(Weaver, "HornetEnemy/weaver_servitor_rune_flash");
+    private static readonly Cue[] All = { Lever, Seat, DoorOpen, DoorClose, Plate, LiftOff, Land, Inscribe };
 
-    // 每次加载借的那一份引用一取到就登记在这里（加载途中被硬停也能还），ReleaseAll 全部还掉（Codex 审查 v0.6.3 #2 的做法）。
-    // 每次加载只还自己那一份：过期、没取到时不能连别的搭建借的一起还（Codex 审查 v0.7.0 #5）。
-    private sealed class Borrow
-    {
-        internal AsyncOperationHandle<IAssetBundleResource> Handle;
-    }
-
-    private static readonly List<Borrow> handles = new();
-    private static int generation;
-
-    internal static AudioClip? LeverClip { get; private set; }
-
-    internal static bool Holding => handles.Count > 0 || door.IsValid() || lift.IsValid() || arrive.IsValid();
-
-    /// <summary>这次加载的说明（日志、巡视报告用）。</summary>
+    internal static AudioClip? LeverClip => Lever.Clip;
+    internal static bool Holding => All.Any(c => c.Held);
+    internal static bool Loaded => All.All(c => c.Clip != null);
     internal static string Note { get; private set; } = "";
-
-    /// <summary>拉杆音效播出去的次数（巡视核对用）。</summary>
     internal static int LeverPlays { get; private set; }
 
-    /// <summary>借音效包、取出拉杆音效。已经有了就跳过。alive 返回 false（离开大厅、任务过期）就把这次借的还掉。</summary>
+    private sealed class Cue
+    {
+        private readonly string group;
+        private readonly string path;
+        private AsyncOperationHandle<AudioClip> handle;
+
+        internal Cue(string group, string name)
+        {
+            this.group = group;
+            path = "Assets/Audio/SFX/" + name + ".wav";
+        }
+
+        internal bool Held => handle.IsValid();
+        internal bool Pending => Held && !handle.IsDone;
+        internal AudioClip? Clip => Held && handle.IsDone && handle.Status == AsyncOperationStatus.Succeeded ? handle.Result : null;
+
+        internal void Load()
+        {
+            if (!Held)
+            {
+                handle = GameAssetBundle.Borrow<AudioClip>(group, path);
+            }
+        }
+
+        internal void Release()
+        {
+            GameAssetBundle.SafeRelease(handle);
+            handle = default;
+        }
+
+        internal bool Play(Vector3 at, float volume, float pitch = 1f, float variation = 0.05f)
+        {
+            if (Clip is not { } clip)
+            {
+                return false;
+            }
+            try
+            {
+                var sound = new AudioEvent { Clip = clip, PitchMin = pitch - variation, PitchMax = pitch + variation, Volume = volume };
+                return sound.SpawnAndPlayOneShot(at) != null;
+            }
+            catch (Exception e)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] {path}: {e.Message}");
+                return false;
+            }
+        }
+    }
+
+    // 音效随圣所场景持有。搭建协程可被替换，只有场景卸载才能释放这些引用。
     internal static IEnumerator Load(Func<bool> alive)
     {
-        if (LeverClip != null)
+        foreach (Cue cue in All)
         {
-            yield break;
-        }
-        const string bank = "sfxstatic_assets_areaweaver";
-        if (!door.IsValid())
-        {
-            door = GameAssetBundle.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_auto_slide_gate_open_start_on_flash.wav");
-            lift = GameAssetBundle.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_lift_off_2d.wav");
-            arrive = GameAssetBundle.Borrow<AudioClip>(bank, "Assets/Audio/SFX/weaver_lift_arrive_2d.wav");
-        }
-        int gen = generation;
-        float t0 = Time.realtimeSinceStartup;
-        location ??= GameAssetBundle.Find(Group);
-        if (location == null)
-        {
-            Note = $"音效 / sfx: 找不到音效包 / bundle not in the catalog: {Group}";
-            GodhomePlugin.Log.LogWarning($"[Godhome] {Note}");
-            yield break;
-        }
-        AsyncOperationHandle<IAssetBundleResource> h;
-        Borrow mine;
-        try
-        {
-            h = Addressables.ResourceManager.ProvideResource<IAssetBundleResource>(location);
-            mine = new Borrow { Handle = h };
-            handles.Add(mine);
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 音效包加载出错 / sfx bundle load failed to start: {e.Message}");
-            yield break;
+            cue.Load();
         }
         float until = Time.realtimeSinceStartup + 30f;
-        while (h.IsValid() && !h.IsDone && Time.realtimeSinceStartup < until && gen == generation && alive())
+        while (alive() && Time.realtimeSinceStartup < until && All.Any(c => c.Pending))
         {
             yield return null;
         }
-        if (gen != generation)
+        if (alive())
         {
-            // 途中 ReleaseAll 过：这份引用已经跟着还了。
-            yield break;
+            Note = $"Sanctum SFX {All.Count(c => c.Clip != null)}/{All.Length} · {string.Join(", ", All.Select(c => c.Clip?.name ?? "—"))}";
+            GodhomePlugin.Log.LogInfo($"[Godhome] {Note}");
         }
-        if (!alive())
-        {
-            ReleaseOne(mine, "过期 / stale");
-            yield break;
-        }
-        if (LeverClip != null)
-        {
-            // 另一次加载先取到了：这一份用不着。
-            ReleaseOne(mine, "已经有了 / already loaded");
-            yield break;
-        }
-        AudioClip? clip = null;
-        try
-        {
-            if (h.IsValid() && h.IsDone && h.Status == AsyncOperationStatus.Succeeded && h.Result?.GetAssetBundle() is AssetBundle b)
-            {
-                clip = b.LoadAsset<AudioClip>(LeverClipPath);
-            }
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 读音效出错 / sfx read failed: {e.Message}");
-        }
-        if (clip == null)
-        {
-            Note = $"音效 / sfx: 包里没取到 / not found in the bundle: {LeverClipPath}";
-            GodhomePlugin.Log.LogWarning($"[Godhome] {Note}");
-            ReleaseOne(mine, "没取到 / missing");
-            yield break;
-        }
-        LeverClip = clip;
-        Note = $"音效 / sfx: {clip.name} {clip.length:0.00}s（{Group}），{(Time.realtimeSinceStartup - t0):0.00}s";
-        GodhomePlugin.Log.LogInfo($"[Godhome] {Note}");
     }
 
-    /// <summary>在 pos 播一次拉杆的受击音效（和游戏 Lever.Hit 一样的音高、音量）。没借到就不响。</summary>
     internal static bool PlayLever(Vector3 pos)
     {
-        if (LeverClip == null)
+        if (!Lever.Play(pos, 1f))
         {
             return false;
         }
-        try
-        {
-            var ev = new AudioEvent { Clip = LeverClip, PitchMin = 0.95f, PitchMax = 1.05f, Volume = 1f };
-            if (ev.SpawnAndPlayOneShot(pos) != null)
-            {
-                LeverPlays++;
-                return true;
-            }
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 拉杆音效播放出错 / lever sound failed: {e.Message}");
-        }
-        return false;
+        LeverPlays++;
+        return true;
     }
 
-    internal static void PlayGate(Vector3 at, bool isLift, bool landing = false)
+    internal static void PlaySeat(Vector3 at, float weight) =>
+        Seat.Play(at, Mathf.Lerp(0.20f, 0.44f, weight), Mathf.Lerp(1.14f, 0.88f, weight));
+
+    internal static void PlayMark(Vector3 at) => Inscribe.Play(at, 0.35f);
+
+    internal static void Slide(Vector3 at, bool opening) =>
+        (opening ? DoorOpen : DoorClose).Play(at, opening ? 0.46f : 0.30f, variation: 0.02f);
+
+    internal static void Travel(Vector3 at, TravelPhase phase)
     {
-        var sound = landing ? arrive : isLift ? lift : door;
-        if (!sound.IsValid() || !sound.IsDone || sound.Status != AsyncOperationStatus.Succeeded)
+        switch (phase)
         {
-            return;
-        }
-        try
-        {
-            new AudioEvent { Clip = sound.Result, PitchMin = 1f, PitchMax = 1f, Volume = isLift ? 0.62f : 0.48f }.SpawnAndPlayOneShot(at);
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] Gate audio: {e.Message}");
+            case TravelPhase.Charge: Plate.Play(at, 0.33f); break;
+            case TravelPhase.Departure: LiftOff.Play(at, 0.59f); break;
+            case TravelPhase.Arrival: Land.Play(at, 0.61f); break;
         }
     }
 
-    /// <summary>还掉借的音效包（离开大厅、回标题；用到音效的物体已经跟着大厅销毁）。</summary>
     internal static void ReleaseAll(string why)
     {
-        generation++;
-        LeverClip = null;
-        SafeRelease(door);
-        SafeRelease(lift);
-        SafeRelease(arrive);
-        door = lift = arrive = default;
-        if (handles.Count == 0)
+        if (!Holding)
         {
             return;
         }
-        int n = handles.Count;
-        foreach (Borrow b in handles)
+        foreach (Cue cue in All)
         {
-            SafeRelease(b.Handle);
+            cue.Release();
         }
-        handles.Clear();
-        GodhomePlugin.Log.LogInfo($"[Godhome] 音效包已还 / sfx bundle released ({n}, {why})");
-    }
-
-    /// <summary>只还这一次加载借的那一份（别的搭建借的不动）。</summary>
-    private static void ReleaseOne(Borrow b, string why)
-    {
-        if (!handles.Remove(b))
-        {
-            return;
-        }
-        SafeRelease(b.Handle);
-        GodhomePlugin.Log.LogInfo($"[Godhome] 音效包这一份已还 / sfx bundle reference released ({why})");
-    }
-
-    private static void SafeRelease<T>(AsyncOperationHandle<T> h)
-    {
-        try
-        {
-            if (!h.IsValid())
-            {
-                return;
-            }
-            if (h.IsDone)
-            {
-                Addressables.ResourceManager.Release(h);
-            }
-            else
-            {
-                // 还在加载：等它加载完再还这一份引用。
-                h.Completed += op =>
-                {
-                    try
-                    {
-                        if (op.IsValid())
-                        {
-                            Addressables.ResourceManager.Release(op);
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        GodhomePlugin.Log.LogWarning($"[Godhome] 还音效包出错 / sfx bundle release failed: {e.Message}");
-                    }
-                };
-            }
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 还音效包出错 / sfx bundle release failed: {e.Message}");
-        }
+        GodhomePlugin.Log.LogInfo($"[Godhome] Sanctum SFX released ({why})");
     }
 }

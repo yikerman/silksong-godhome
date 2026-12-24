@@ -7,9 +7,9 @@ internal static class GalleryArchitecture
 {
     private static readonly Color Slate = new(0.63f, 0.71f, 0.84f);
     private static readonly Color Moss = new(0.43f, 0.72f, 0.68f);
-    private static readonly Color Deep = new(0.23f, 0.3f, 0.43f);
-    private static readonly Color Jade = new(0.37f, 0.66f, 0.63f, 0.30f);
-    private static readonly Color Pearl = new(0.58f, 0.68f, 0.87f, 0.29f);
+    private static readonly Color Deep = new(0.15f, 0.21f, 0.32f);
+    private static readonly Color Jade = new(0.37f, 0.66f, 0.63f, 0.23f);
+    private static readonly Color Pearl = new(0.58f, 0.68f, 0.87f, 0.21f);
     private const float RibDepth = 1.1f;
 
     private static Transform Group(Transform parent, string name)
@@ -37,15 +37,20 @@ internal static class GalleryArchitecture
         float roof = f + (upper ? Sanctum.UpperHallHeight : Sanctum.UnderSlab);
         Gallery(room, left, right, f, roof, upper ? new Color(0.39f, 0.45f, 0.69f) : new Color(0.25f, 0.47f, 0.54f));
         Glow(room, west, f + 4.3f, 6.3f, 17f, 14f, upper ? Pearl : Jade);
-        Glow(room, east, f + 5.2f, 6.3f, 15f, 18f, Silk(0.21f));
+        Glow(room, east, f + 5.2f, 6.3f, 15f, 18f, Silk(0.16f));
         Pier(room, (west + board) * 0.5f, f, false);
-        Glow(room, (board + locks) * 0.5f, f + 5.8f, 6.6f, 21f, 19f, Silk(0.22f));
+        Glow(room, (board + locks) * 0.5f, f + 5.8f, 6.6f, 19f, 18f, Silk(0.15f));
         Block(room, "Weaver_shrine_pillars_0001_1", (board + locks) * 0.5f, f - 1.2f,
             5.5f, 12.3f, 15.2f, StoneDim);
         if (upper)
         {
             Archive(room, board, f, false);
-            Archive(room, locks, f, true);
+            PutBottom(room, "weave", "furniture__0028_loom_shelf", locks + 0.22f, f - 0.56f,
+                4.52f, 1.05f, 0.97f, StoneDim, flip: true);
+            PutBottom(room, "weave", "spool_weaver_small", locks - 1.46f, f - 0.3f, 2.83f, 0.86f, tint: Slate);
+            PutBottom(room, "weave", "loom_jars_pile1_moss", locks + 0.68f, f - 0.45f, 2.29f,
+                0.58f, 0.64f, Stone);
+            Pennants(room, (board + locks) * 0.5f, roof, false);
             Scrolls(room, east + Sanctum.LandingOffset, f, false);
         }
         else
@@ -152,7 +157,7 @@ internal static class GalleryArchitecture
             // 拼接式远墙只适合连续铺设，独立暗龛用四周都有自然收边的窗花。
             Block(room, "Weaver_shrine_pillars_0001_1", x, f - 0.87f, 4.1f,
                 w * 1.02f, upper ? 14.6f : 13.7f, new Color(0.25f, 0.33f, 0.45f, 0.76f));
-            Glow(room, x, f + 3.4f, 2.75f, w * 1.5f, 12f, new Color(0.28f, 0.49f, 0.67f, 0.23f));
+            Glow(room, x, f + 3.4f, 2.75f, w * 1.3f, 10.4f, new Color(0.28f, 0.49f, 0.67f, 0.16f));
             if (id is "clover_dancers" or "grand_mother_silk" or "plasmidia")
             {
                 Put(room, "core_glows", "black_fader_moon", x, f + 4.8f, 1.93f, w * 0.31f, 3.14f, Silk(0.57f));
@@ -200,6 +205,21 @@ internal static class GalleryArchitecture
         {
             Scrolls(room, shoulder, f, flip);
         }
+        if (id is "second_sentinel" or "nyleth" or "karmelita" or "summoned_saviour" or "dreadclaw"
+            or "phantom" or "crawfather" or "first_sinner")
+        {
+            Pennants(room, shoulder, roof, flip);
+        }
+    }
+
+    private static void Pennants(Transform t, float x, float roof, bool flip)
+    {
+        float sign = flip ? -1f : 1f;
+        var top = new Vector2(x, roof + 0.34f);
+        LoomDrapery.Pennant(t, top, 1.36f, sign * 0.24f, 6.18f, 1.58f, StoneDim);
+        LoomDrapery.Pennant(t, top, 1.35f, -sign * 0.58f, 5.35f, 0.37f, Gold(0.53f));
+        PutTop(t, "weave", "weaver_rag", x + sign * 1.1f, roof + 0.76f, -4.12f,
+            0.83f, 0.87f, new Color(0.01f, 0.013f, 0.027f), flip);
     }
 
     private static void Window(Transform t, float f, Opening bay, bool upper, bool flip)
@@ -207,16 +227,16 @@ internal static class GalleryArchitecture
         float x = bay.X, w = bay.Width;
         Color light = upper ? Pearl : Jade;
         float center = f + (upper ? 6.75f : 5.35f);
-        Glow(t, x, center, 7.3f, w * 2.16f, 19f, light);
+        Glow(t, x, center, 7.3f, w * 1.86f, 18f, light);
         // 远窗只投柔光，轮廓与肋脚分离，横移时不会露出直切的图边。
         PutBottom(t, "weave", "weaver_window_medium_0000_1", x, f - 1.27f, 5.45f,
             w * 0.16f, 1.12f, new Color(0.51f, 0.61f, 0.72f, 0.53f), flip);
         float offset = (flip ? 1f : -1f) * w * 0.15f;
         Put(t, "weave", "weaver_shrine_light", x + offset, center + 1.75f, 4.64f, w * 0.33f, 1.78f, light,
             flip, flip ? -14f : 14f);
-        Glow(t, x - offset, center - 1.42f, 3.61f, w * 1.43f, 15f, light);
-        Motes(t, new Rect(x - w * 0.32f, f + 1.3f, w * 0.64f, 8.8f), 3.1f,
-            Silk(0.46f), 6, 0.048f, 0.092f, -0.18f);
+        Glow(t, x - offset, center - 1.42f, 3.61f, w * 1.13f, 13f, light);
+        Motes(t, new Rect(x + offset - w * 0.24f, f + 2.3f, w * 0.48f, 7.9f), 3.1f,
+            Silk(0.59f), 7, 0.052f, 0.111f, -0.19f);
     }
 
     private static void Garden(Transform t, float x, float f, bool flip)
@@ -228,6 +248,7 @@ internal static class GalleryArchitecture
         PutTop(t, "aspid", "moss__0021_stalacmoss", x + side * 0.54f, f + 14.25f, 1.88f, 0.82f, 0.85f, Moss, flip);
         PutTop(t, "aspid", "moss_stalac_long_hang_0002_1", x, f + 14.39f, 1.82f, 0.83f, 0.89f, Moss, flip);
         PutTop(t, "aspid", "Moss_clump_set2", x, f + 0.86f, -5.72f, 0.97f, 0.88f, Deep, flip);
+        Shed(t, new Vector2(x, f + 8.79f), 1.73f, 6.35f, new Color(0.71f, 0.94f, 0.8f, 0.52f));
     }
 
     private static void Scrolls(Transform t, float x, float f, bool flip)

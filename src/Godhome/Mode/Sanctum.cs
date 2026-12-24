@@ -200,6 +200,7 @@ internal static class Sanctum
         bench = null;
         sceneManager = null;
         reference = null;
+        ScreenLight = null;
         Built = false;
         BuildOk = false;
         Busy = false;
@@ -581,6 +582,8 @@ internal static class Sanctum
     private static void PickReferences(List<GameObject> all)
     {
         reference = bench != null ? bench.GetComponent<SpriteRenderer>() : null;
+        ScreenLight = all.Select(o => o.GetComponent<SpriteRenderer>()).Where(s => s != null)
+            .Select(s => s.sharedMaterial).FirstOrDefault(m => m != null && m.name == "Sprites-Screen");
         InteractLayer = bench != null ? bench.layer : 0;
         GameObject? br = all.FirstOrDefault(g => g.GetComponent<Breakable>() != null);
         hitLayer = br != null ? br.layer : 19;
@@ -862,14 +865,45 @@ internal static class Sanctum
         }
 
         int gates = 0;
-        void Gate(string name, Passage passage, float x, float y, float toX, float toY, bool right)
+        SilkGate? Gate(string name, Passage passage, float x, float y, float toX, bool right)
         {
+            SilkGate? door = null;
             float landing = toX + (right ? LandingOffset : -LandingOffset);
             Section(name, () =>
             {
-                SilkGate.Make(artRoot, name, passage, new Vector2(x, y), new Vector2(landing, toY), right);
+                door = SilkGate.Make(artRoot, name, passage, new Vector2(x, y), new Vector2(landing, FloorY), right);
                 gates++;
             });
+            return door;
+        }
+        void Wing(string name, Passage passage, float hubX, float wingX, bool returningRight)
+        {
+            var enter = Gate("Gate Hub→" + name, passage, hubX, FloorY, wingX, true);
+            SilkGate? Return(string prefix, float x, float y)
+            {
+                var door = Gate("Gate " + prefix + name + "→Hub", Passage.Sanctum, x, y, hubX, returningRight);
+                if (door != null)
+                {
+                    door.OtherEnd = enter;
+                }
+                return door;
+            }
+            var exit = Return("", wingX, FloorY);
+            if (enter != null)
+            {
+                enter.OtherEnd = exit;
+            }
+            if (passage == Passage.Hall)
+            {
+                Return("Upper ", wingX, UpperY);
+                Return("East ", HallRight - HallGateOffset, FloorY);
+                Return("Upper East ", HallRight - HallGateOffset, UpperY);
+            }
+            else
+            {
+                Return("Middle ", wingX, FloorY + AtriumRise);
+                Return("Upper ", wingX, AtriumTopFloor);
+            }
         }
         void Lift(string up, string down, float x, float low, float high, bool right)
         {
@@ -885,23 +919,16 @@ internal static class Sanctum
         }
 
         float f = FloorY;
-        float west = HallLeft + HallGateOffset, east = HallRight - HallGateOffset;
-        Gate("Gate Hub→Hall", Passage.Hall, HubGateX, f, west, f, true);
-        Gate("Gate Hall→Hub", Passage.Sanctum, west, f, HubGateX, f, false);
-        Gate("Gate Upper Hall→Hub", Passage.Sanctum, west, UpperY, HubGateX, f, false);
-        Gate("Gate East Hall→Hub", Passage.Sanctum, east, f, HubGateX, f, false);
-        Gate("Gate Upper East Hall→Hub", Passage.Sanctum, east, UpperY, HubGateX, f, false);
+        Wing("Hall", Passage.Hall, HubGateX, HallLeft + HallGateOffset, false);
         Lift("Lift Up", "Lift Down", HallLeft + LiftOffset, f, UpperY, true);
         Lift("East Lift Up", "East Lift Down", HallRight - LiftOffset, f, UpperY, false);
 
-        float entrance = AtriumLeft + AtriumGateOffset, mid = f + AtriumRise;
-        Gate("Gate Hub→Atrium", Passage.Atrium, HubAtriumGateX, f, entrance, f, true);
-        Gate("Gate Atrium→Hub", Passage.Sanctum, entrance, f, HubAtriumGateX, f, true);
-        Gate("Gate Middle Atrium→Hub", Passage.Sanctum, entrance, mid, HubAtriumGateX, f, true);
-        Gate("Gate Upper Atrium→Hub", Passage.Sanctum, entrance, AtriumTopFloor, HubAtriumGateX, f, true);
+        float mid = f + AtriumRise;
+        Wing("Atrium", Passage.Atrium, HubAtriumGateX, AtriumLeft + AtriumGateOffset, true);
         Lift("Atrium Lift Up 1", "Atrium Lift Down 1", AtriumLeft + AtriumLiftA, f, mid, true);
         Lift("Atrium Lift Up 2", "Atrium Lift Down 2", AtriumLeft + AtriumLiftB, mid, AtriumTopFloor, false);
 
+        Section("memories", () => ModeController.Instance!.Awards.Dress(artRoot));
         Built = true;
         BuildOk = errors == 0 && Statues.Count == n && Doors.Count == PantheonCatalog.All.Count;
         int sprites = Statues.Count(s => s.HasSprite);
@@ -989,6 +1016,7 @@ internal static class Sanctum
         }
     }
 
+    internal static Material? ScreenLight { get; private set; }
     internal static Material? RefMaterial => reference != null ? reference.sharedMaterial : null;
     internal static int RefLayer => reference != null ? reference.sortingLayerID : 0;
     internal static int RefOrder => reference != null ? reference.sortingOrder : 0;
@@ -1443,22 +1471,36 @@ internal static class Sanctum
                 yield break;
             }
 
-            gate.Light.Charging = true;
-            CameraFeedback.Shake(global::GlobalSettings.Camera.TinyShake, gate);
-            SanctumAudio.PlayGate(hero.transform.position, gate.IsLift);
-            yield return WaitUnpaused(0.16f, Valid);
+            bool door = !gate.IsLift;
+            if (door)
+            {
+                gate.Light.OpenDoor();
+                float x = hero.transform.position.x;
+                float dx = gate.transform.position.x - x;
+                if (Mathf.Abs(dx) > 0.2f)
+                {
+                    if (dx > 0f) hero.FaceRight(); else hero.FaceLeft();
+                }
+                covered = true;
+                yield return StepThrough(hero, x + dx, entering: true, Valid);
+            }
+            else
+            {
+                // 原生控制器不可用时仍能换层。此时不用门扇和跨步动作。
+                covered = true;
+                LoomUI.Instance?.FadeCover(1f, 0.28f);
+                yield return WaitUnpaused(0.32f, Valid);
+            }
             if (!Valid())
             {
                 yield break;
             }
-            covered = true;
-            LoomUI.Instance?.FadeCover(1f, 0.32f);
-            yield return WaitUnpaused(0.36f, Valid);
-            if (!Valid())
+            float stride = door ? (gate.FaceRight ? 1.6f : -1.6f) : 0f;
+            StandAt(hero, gate.Target.x - stride, gate.Target.y);
+            if (door && gate.OtherEnd != null)
             {
-                yield break;
+                gate.OtherEnd.Light.PrepareExit();
             }
-            StandAt(hero, gate.Target.x, gate.Target.y);
             if ((gate.Target.x < HallLeft || gate.Target.x > HallRight) && ModeController.Instance is { } mc)
             {
                 mc.WorkshopBindings = Binding.None;
@@ -1477,10 +1519,21 @@ internal static class Sanctum
             {
                 yield break;
             }
-            LoomUI.Instance?.FadeCover(0f, 0.4f);
-            covered = false;
-            gate.Light.Arrive(gate.Target);
-            yield return WaitUnpaused(0.27f, Valid);
+            if (door)
+            {
+                yield return StepThrough(hero, gate.Target.x, entering: false, Valid);
+                covered = !Valid();
+                if (Valid() && gate.OtherEnd != null)
+                {
+                    gate.OtherEnd.Light.CloseDoor();
+                }
+            }
+            else
+            {
+                LoomUI.Instance?.FadeCover(0f, 0.4f);
+                covered = false;
+                yield return WaitUnpaused(0.27f, Valid);
+            }
         }
         finally
         {
@@ -1495,13 +1548,43 @@ internal static class Sanctum
             }
             if (gate != null)
             {
-                gate.Light.Charging = false;
+                if (!gate.IsLift)
+                {
+                    gate.Light.ResetDoor();
+                    if (gate.OtherEnd != null)
+                    {
+                        gate.OtherEnd.Light.ResetDoor();
+                    }
+                }
                 gate.Release();
                 if (gate.OtherEnd != null && gate.OtherEnd.isActiveAndEnabled)
                 {
                     gate.OtherEnd.StartCoroutine(gate.OtherEnd.Rearm());
                 }
             }
+        }
+    }
+
+    // 门槛和落点之间是同一段平地。只在这段上迈步，跨房间的那一步必须留在全黑帧。
+    private static IEnumerator StepThrough(HeroController hero, float x, bool entering, Func<bool> valid)
+    {
+        float duration = entering ? 0.48f : 0.33f;
+        using var pose = new PassagePose(hero, entering ? "Enter" : "Exit Door To Idle", duration, step: true);
+        Rigidbody2D body = hero.Body;
+        float from = body.position.x;
+        float start = Time.time;
+        while (valid())
+        {
+            // 门扇、角色和遮幕共享游戏时钟，慢帧时也不能提前切到对面的门。
+            float u = Mathf.Clamp01((Time.time - start) / duration);
+            body.position = new Vector2(Mathf.SmoothStep(from, x, u), body.position.y);
+            float veil = entering ? Mathf.InverseLerp(0.38f, 1f, u) : 1f - u;
+            LoomUI.Instance?.Cover(Mathf.SmoothStep(0f, 1f, veil));
+            if (u >= 1f)
+            {
+                yield break;
+            }
+            yield return null;
         }
     }
 
@@ -1863,6 +1946,7 @@ internal sealed class StatueLever : MonoBehaviour, IHitResponder
             HitInstance.HitDirection.Down => false,
             _ => true,
         };
+        StatueDisplay.Strike(Statue, damageInstance.Source, right);
         Statue.Cycle(towardRight: right);
         return IHitResponder.Response.GenericHit;
     }
